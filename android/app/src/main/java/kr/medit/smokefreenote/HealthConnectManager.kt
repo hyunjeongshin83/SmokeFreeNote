@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateRequest
@@ -13,7 +17,7 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * 금연노트 — Health Connect 읽기 (걸음 · 심박 · 수면)
+ * 금연노트 — Health Connect 읽기 (걸음 · 심박 · 수면 + 시계 센서 4종은 허락한 것만)
  *
  * 왜 이 셋인가 — 흡연 항목은 Health Connect 에 없습니다 (docs/DEVICES.md 5절).
  * 대신 걸음 · 심박 · 수면의 마지막 읽기를 화면에 보여 줍니다 (갈망 시간대와 견주는 기능은 아직 없습니다).
@@ -26,16 +30,33 @@ class HealthConnectManager(private val context: Context) {
 
     val client: HealthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
 
-    val permissions = setOf(
+    /** 처음부터 읽던 셋 — 이것이 허락되면 읽습니다 */
+    val corePermissions = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
     )
 
+    /** 시계 센서 쪽 (2026-12-04 · 대표님 요청 — 구글 픽셀 워치 값을 실험) — 허락한 것만 읽고, 안 한 것은 빈 값으로 둡니다 */
+    val extraPermissions = setOf(
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+        HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        HealthPermission.getReadPermission(RespiratoryRateRecord::class),
+    )
+
+    /** OS 화면에 묻는 전체 */
+    val permissions = corePermissions + extraPermissions
+
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
+    /** 핵심 셋이 허락돼 있는가 (시계 센서 쪽은 따로 봅니다) */
     suspend fun hasAllPermissions(): Boolean =
+        client.permissionController.getGrantedPermissions().containsAll(corePermissions)
+
+    /** 핵심 + 시계 센서 쪽이 모두 허락돼 있는가 — 아니면 「읽기」를 눌렀을 때 권한 화면을 다시 엽니다 */
+    suspend fun hasEveryPermission(): Boolean =
         client.permissionController.getGrantedPermissions().containsAll(permissions)
 
     /** 지난 24시간 걸음 합 — aggregate(COUNT_TOTAL).
@@ -70,14 +91,69 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, at} */
+    /** 한 번에 1,000건까지만 오므로 pageToken 을 끝까지 따라가며 모읍니다 */
+    private suspend fun <T : androidx.health.connect.client.records.Record> readAll(
+        type: kotlin.reflect.KClass<T>, from: Instant, to: Instant
+    ): List<T> {
+        val all = ArrayList<T>()
+        var token: String? = null
+        do {
+            val r = client.readRecords(ReadRecordsRequest(type, TimeRangeFilter.between(from, to), pageToken = token))
+            all.addAll(r.records)
+            token = r.pageToken
+        } while (token != null)
+        return all
+    }
+
+    private fun avg(xs: List<Double>): Double? = if (xs.isEmpty()) null else xs.average()
+    private fun round1(x: Double): Double = Math.round(x * 10.0) / 10.0
+
+    /** 지난 24시간 산소포화도(%) 평균과 개수 */
+    suspend fun readSpo2(): Pair<Double?, Int> {
+        val now = Instant.now()
+        val recs = readAll(OxygenSaturationRecord::class, now.minusSeconds(86_400), now)
+        val v = recs.map { it.percentage.value }
+        return Pair(avg(v), v.size)
+    }
+
+    /** 지난 24시간 심박변이(RMSSD · ms) 평균과 개수 */
+    suspend fun readHrv(): Pair<Double?, Int> {
+        val now = Instant.now()
+        val recs = readAll(HeartRateVariabilityRmssdRecord::class, now.minusSeconds(86_400), now)
+        val v = recs.map { it.heartRateVariabilityMillis }
+        return Pair(avg(v), v.size)
+    }
+
+    /** 지난 48시간 안정시 심박 중 가장 최근 값 (bpm) */
+    suspend fun readRestingHr(): Long? {
+        val now = Instant.now()
+        val r = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, TimeRangeFilter.between(now.minusSeconds(2 * 86_400), now), ascendingOrder = false, pageSize = 1))
+        return r.records.firstOrNull()?.beatsPerMinute
+    }
+
+    /** 지난 24시간 호흡수(분당) 평균 */
+    suspend fun readRespiratoryRate(): Double? {
+        val now = Instant.now()
+        val recs = readAll(RespiratoryRateRecord::class, now.minusSeconds(86_400), now)
+        return avg(recs.map { it.rate })
+    }
+
+    /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}
+     *  시계 센서 쪽(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 허락한 것만 읽고 값이 없으면 null 입니다. 한 센서 읽기가 실패해도 핵심 값(걸음·심박·수면)은 그대로 돌려줍니다. */
     suspend fun readSummary(): JSONObject {
         val hr = readHeartRate6h()
-        return JSONObject()
+        val granted = client.permissionController.getGrantedPermissions()
+        fun has(c: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>) = HealthPermission.getReadPermission(c) in granted
+        val out = JSONObject()
             .put("steps", readSteps24h())
             .put("hrAvg", if (hr.isEmpty()) JSONObject.NULL else hr.average().toInt())
             .put("hrN", hr.size)
             .put("sleepMin", readSleepMinutes24h())
             .put("at", Instant.now().toEpochMilli())
+        if (has(OxygenSaturationRecord::class)) runCatching { val (a, n) = readSpo2(); out.put("spo2Avg", a?.let { round1(it) } ?: JSONObject.NULL).put("spo2N", n) }
+        if (has(HeartRateVariabilityRmssdRecord::class)) runCatching { val (a, n) = readHrv(); out.put("hrvAvg", a?.let { Math.round(it).toInt() } ?: JSONObject.NULL).put("hrvN", n) }
+        if (has(RestingHeartRateRecord::class)) runCatching { out.put("restHr", readRestingHr() ?: JSONObject.NULL) }
+        if (has(RespiratoryRateRecord::class)) runCatching { out.put("respAvg", readRespiratoryRate()?.let { round1(it) } ?: JSONObject.NULL) }
+        return out
     }
 }

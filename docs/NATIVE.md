@@ -9,7 +9,7 @@
 android/                       Gradle 프로젝트 · MediNote_apps_0706/android 와 같은 판본
   app/src/main/java/kr/medit/smokefreenote/
     MainActivity.kt            WebView 셸. window.Native 다리
-    HealthConnectManager.kt    걸음 · 심박 · 수면 읽기
+    HealthConnectManager.kt    걸음 · 심박 · 수면 읽기 + 시계 센서(산소포화도 · 심박변이 · 안정시 심박 · 호흡수, 허락한 것만)
 tools/build-packaged-app.py    index.html 등을 assets/ 로 복사 (git 에는 안 넣음)
 .github/workflows/android-build.yml   push · PR 마다 APK (Actions → Artifacts)
 ```
@@ -19,7 +19,7 @@ tools/build-packaged-app.py    index.html 등을 assets/ 로 복사 (git 에는 
 
 ## 2단계 — Health Connect 읽기 (들어 있음 · 화면에 연결됨)
 
-- 읽는 것: 지난 24시간 걸음 · 지난 6시간 심박 · 지난 24시간 수면(분). **흡연 항목은 Health Connect 에 없습니다.**
+- 읽는 것: 지난 24시간 걸음 · 지난 6시간 심박 · 지난 24시간 수면(분). 여기에 시계가 Health Connect 에 올린 산소포화도(24시간 평균) · 심박변이 RMSSD(24시간 평균) · 안정시 심박(48시간 중 최근 1건) · 호흡수(24시간 평균)를 **허락한 것만** 덧붙입니다 — 핵심 셋만 허락해도 읽히고, 센서 하나가 실패해도 핵심 값은 돌려줍니다. 어느 기기가 쓴 값인지는 가리지 않습니다(Health Connect 의 모든 출처). **흡연 항목은 Health Connect 에 없습니다.**
 - 쓰임: 도움 탭 「기기 연결」에 「건강 데이터 읽기」 단추. 값은 기록 탭 측정값(`measures[]`, kind `health`)으로 남고 통계에 보입니다.
 - 동의: OS 권한 화면 + 「왜 읽는지」 화면(`ACTION_SHOW_PERMISSIONS_RATIONALE` · `VIEW_PERMISSION_USAGE`). 서버로 보내지 않습니다.
 - 확인 못 한 것: 실기기. 권한 화면과 `connect-client 1.1.0-alpha07` 의 API 는 MediNote 와 같은 골격이라 Actions 빌드로 먼저 봅니다.

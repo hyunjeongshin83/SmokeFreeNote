@@ -586,7 +586,7 @@ html.big body{zoom:1.18;}
           </div>
           <ul class="rank" id="q_list" style="margin-top:8px"></ul></div></li>
         <li><span class="st ok">지금</span><div>홈 화면 바로가기<small>앱을 설치하면 아이콘을 길게 눌러 「당겨요」·「기록」으로 바로 들어와요. 기록이 빠를수록 잘 남아요.</small></div></li>
-        <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)를 읽어 화면에 보여 줘요. 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
+        <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 · 시계 센서 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)와, 시계가 보낸 산소포화도·심박변이·안정시 심박·호흡수를 읽어 화면에 보여 줘요. 시계 센서 값은 허락한 것만 읽고, 숫자만 보여 줘요(진단이 아니에요). 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
           <button class="btn ghost" id="d_health" style="margin-top:8px">건강 데이터 읽기</button><div class="sub" id="d_health_out"></div></div></li>
       </ul>
     </div>
@@ -1571,15 +1571,27 @@ html.big body{zoom:1.18;}
   (function(){
     var N = window.Native; if(!N || typeof N.healthAvailable!=="function") return;
     $("d_health_row").style.display = "";
+    // 시계 센서 값(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 있을 때만 덧붙입니다 — 숫자만, 판정 없음
+    function watchPart(v){
+      var o = [];
+      if(v.spo2Avg!=null) o.push("산소포화도 "+v.spo2Avg+"%");
+      if(v.hrvAvg!=null) o.push("심박변이 "+v.hrvAvg+" ms");
+      if(v.restHr!=null) o.push("안정시 심박 "+v.restHr+" bpm");
+      if(v.respAvg!=null) o.push("호흡수 "+v.respAvg+"/분");
+      return o.length ? " · "+o.join(" · ") : "";
+    }
     var last = st.measures.filter(function(m){ return m.kind==="health"; })[0];
-    if(last) $("d_health_out").textContent = "마지막 읽기 "+fmtD(last.t)+" · 걸음 "+last.v.steps+" · 심박 "+(last.v.hrAvg==null?"—":last.v.hrAvg)+" · 수면 "+Math.round(last.v.sleepMin/60*10)/10+"시간";
+    if(last) $("d_health_out").textContent = "마지막 읽기 "+fmtD(last.t)+" · 걸음 "+last.v.steps+" · 심박 "+(last.v.hrAvg==null?"—":last.v.hrAvg)+" · 수면 "+Math.round(last.v.sleepMin/60*10)/10+"시간"+watchPart(last.v);
     $("d_health").onclick = function(){
       try{ if(!N.healthAvailable()) return toast("이 폰에는 Health Connect 가 없어요"); N.requestHealth(); $("d_health_out").textContent = "읽는 중…"; }catch(e){ toast("읽지 못했어요"); }
     };
     window.onNativeHealth = function(r){
       if(!r || r.error){ $("d_health_out").textContent = r && r.error==="denied" ? "권한을 허락하지 않아 읽지 않았어요." : "읽지 못했어요."; return; }
-      st.measures.unshift({t:Date.now(), kind:"health", v:{steps:r.steps||0, hrAvg:r.hrAvg==null?null:r.hrAvg, hrN:r.hrN||0, sleepMin:r.sleepMin||0}}); save();
-      $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간 — 이 폰에 저장했어요";
+      var hv = {steps:r.steps||0, hrAvg:r.hrAvg==null?null:r.hrAvg, hrN:r.hrN||0, sleepMin:r.sleepMin||0};
+      ["spo2Avg","spo2N","hrvAvg","hrvN","restHr","respAvg"].forEach(function(k){ if(r[k]!=null && typeof r[k]==="number" && isFinite(r[k])) hv[k] = r[k]; });
+      st.measures.unshift({t:Date.now(), kind:"health", v:hv}); var saved = save();
+      if(!saved) st.measures.shift();
+      $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간"+watchPart(hv)+(saved?" — 이 폰에 저장했어요":" — 저장 공간이 부족해 저장하지 못했어요");
     };
   })();
   $("p_export").onclick = function(){ latest(); dl(backupJson(), "금연노트-"+fdate()+".json"); toast("파일로 내보냈어요"); };
