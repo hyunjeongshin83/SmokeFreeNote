@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateRequest
@@ -26,16 +30,33 @@ class HealthConnectManager(private val context: Context) {
 
     val client: HealthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
 
-    val permissions = setOf(
+    /** 처음부터 읽던 셋 — 이것이 허락되면 읽습니다 */
+    val corePermissions = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
     )
 
+    /** 시계 센서 쪽 (2026-12-04 · 대표님 요청 — 구글 픽셀 워치 값을 실험) — 허락한 것만 읽고, 안 한 것은 빈 값으로 둡니다 */
+    val extraPermissions = setOf(
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+        HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        HealthPermission.getReadPermission(RespiratoryRateRecord::class),
+    )
+
+    /** OS 화면에 묻는 전체 */
+    val permissions = corePermissions + extraPermissions
+
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
+    /** 핵심 셋이 허락돼 있는가 (시계 센서 쪽은 따로 봅니다) */
     suspend fun hasAllPermissions(): Boolean =
+        client.permissionController.getGrantedPermissions().containsAll(corePermissions)
+
+    /** 핵심 + 시계 센서 쪽이 모두 허락돼 있는가 — 아니면 「읽기」를 눌렀을 때 권한 화면을 다시 엽니다 */
+    suspend fun hasEveryPermission(): Boolean =
         client.permissionController.getGrantedPermissions().containsAll(permissions)
 
     /** 지난 24시간 걸음 합 — aggregate(COUNT_TOTAL).
@@ -70,14 +91,55 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, at} */
+    private fun avg(xs: List<Double>): Double? = if (xs.isEmpty()) null else xs.average()
+    private fun round1(x: Double): Double = Math.round(x * 10.0) / 10.0
+
+    /** 지난 24시간 산소포화도(%) 평균과 개수 */
+    suspend fun readSpo2(): Pair<Double?, Int> {
+        val now = Instant.now()
+        val r = client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
+        val v = r.records.map { it.percentage.value }
+        return Pair(avg(v), v.size)
+    }
+
+    /** 지난 24시간 심박변이(RMSSD · ms) 평균과 개수 */
+    suspend fun readHrv(): Pair<Double?, Int> {
+        val now = Instant.now()
+        val r = client.readRecords(ReadRecordsRequest(HeartRateVariabilityRmssdRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
+        val v = r.records.map { it.heartRateVariabilityMillis }
+        return Pair(avg(v), v.size)
+    }
+
+    /** 지난 48시간 안정시 심박 중 가장 최근 값 (bpm) */
+    suspend fun readRestingHr(): Long? {
+        val now = Instant.now()
+        val r = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, TimeRangeFilter.between(now.minusSeconds(2 * 86_400), now)))
+        return r.records.maxByOrNull { it.time }?.beatsPerMinute
+    }
+
+    /** 지난 24시간 호흡수(분당) 평균 */
+    suspend fun readRespiratoryRate(): Double? {
+        val now = Instant.now()
+        val r = client.readRecords(ReadRecordsRequest(RespiratoryRateRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
+        return avg(r.records.map { it.rate })
+    }
+
+    /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}
+     *  시계 센서 쪽(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 허락한 것만 읽고 값이 없으면 null 입니다. */
     suspend fun readSummary(): JSONObject {
         val hr = readHeartRate6h()
-        return JSONObject()
+        val granted = client.permissionController.getGrantedPermissions()
+        fun has(c: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>) = HealthPermission.getReadPermission(c) in granted
+        val out = JSONObject()
             .put("steps", readSteps24h())
             .put("hrAvg", if (hr.isEmpty()) JSONObject.NULL else hr.average().toInt())
             .put("hrN", hr.size)
             .put("sleepMin", readSleepMinutes24h())
             .put("at", Instant.now().toEpochMilli())
+        if (has(OxygenSaturationRecord::class)) { val (a, n) = readSpo2(); out.put("spo2Avg", a?.let { round1(it) } ?: JSONObject.NULL).put("spo2N", n) }
+        if (has(HeartRateVariabilityRmssdRecord::class)) { val (a, n) = readHrv(); out.put("hrvAvg", a?.let { Math.round(it).toInt() } ?: JSONObject.NULL).put("hrvN", n) }
+        if (has(RestingHeartRateRecord::class)) { out.put("restHr", readRestingHr() ?: JSONObject.NULL) }
+        if (has(RespiratoryRateRecord::class)) { out.put("respAvg", readRespiratoryRate()?.let { round1(it) } ?: JSONObject.NULL) }
+        return out
     }
 }

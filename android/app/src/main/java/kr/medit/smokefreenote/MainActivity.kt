@@ -44,7 +44,8 @@ class MainActivity : ComponentActivity() {
     private val askHealth = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
-        if (granted.containsAll(health.permissions)) pushHealth()
+        // 핵심 셋(걸음·심박·수면)이 허락되면 읽습니다 — 시계 센서 쪽은 허락한 것만 따라옵니다
+        if (granted.containsAll(health.corePermissions)) pushHealth()
         else callback("""{"error":"denied"}""")
     }
 
@@ -107,7 +108,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
-                if (health.hasAllPermissions()) pushHealth()
+                if (health.hasEveryPermission()) pushHealth()
                 else askHealth.launch(health.permissions)
             }
         }
