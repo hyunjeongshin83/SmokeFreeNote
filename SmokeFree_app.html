@@ -1589,8 +1589,9 @@ html.big body{zoom:1.18;}
       if(!r || r.error){ $("d_health_out").textContent = r && r.error==="denied" ? "권한을 허락하지 않아 읽지 않았어요." : "읽지 못했어요."; return; }
       var hv = {steps:r.steps||0, hrAvg:r.hrAvg==null?null:r.hrAvg, hrN:r.hrN||0, sleepMin:r.sleepMin||0};
       ["spo2Avg","spo2N","hrvAvg","hrvN","restHr","respAvg"].forEach(function(k){ if(r[k]!=null && typeof r[k]==="number" && isFinite(r[k])) hv[k] = r[k]; });
-      st.measures.unshift({t:Date.now(), kind:"health", v:hv}); save();
-      $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간"+watchPart(hv)+" — 이 폰에 저장했어요";
+      st.measures.unshift({t:Date.now(), kind:"health", v:hv}); var saved = save();
+      if(!saved) st.measures.shift();
+      $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간"+watchPart(hv)+(saved?" — 이 폰에 저장했어요":" — 저장 공간이 부족해 저장하지 못했어요");
     };
   })();
   $("p_export").onclick = function(){ latest(); dl(backupJson(), "금연노트-"+fdate()+".json"); toast("파일로 내보냈어요"); };

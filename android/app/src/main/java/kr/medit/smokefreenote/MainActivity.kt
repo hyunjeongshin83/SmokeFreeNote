@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
-                if (health.hasEveryPermission()) pushHealth()
+                if (health.hasAllPermissions()) pushHealth()   // 핵심 권한만 있어도 읽습니다 (시계 센서 권한은 첫 요청 때만 함께 묻습니다)
                 else askHealth.launch(health.permissions)
             }
         }

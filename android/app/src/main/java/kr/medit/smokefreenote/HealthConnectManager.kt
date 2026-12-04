@@ -17,7 +17,7 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * 금연노트 — Health Connect 읽기 (걸음 · 심박 · 수면)
+ * 금연노트 — Health Connect 읽기 (걸음 · 심박 · 수면 + 시계 센서 4종은 허락한 것만)
  *
  * 왜 이 셋인가 — 흡연 항목은 Health Connect 에 없습니다 (docs/DEVICES.md 5절).
  * 대신 걸음 · 심박 · 수면의 마지막 읽기를 화면에 보여 줍니다 (갈망 시간대와 견주는 기능은 아직 없습니다).
@@ -139,7 +139,7 @@ class HealthConnectManager(private val context: Context) {
     }
 
     /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}
-     *  시계 센서 쪽(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 허락한 것만 읽고 값이 없으면 null 입니다. */
+     *  시계 센서 쪽(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 허락한 것만 읽고 값이 없으면 null 입니다. 한 센서 읽기가 실패해도 핵심 값(걸음·심박·수면)은 그대로 돌려줍니다. */
     suspend fun readSummary(): JSONObject {
         val hr = readHeartRate6h()
         val granted = client.permissionController.getGrantedPermissions()
@@ -150,10 +150,10 @@ class HealthConnectManager(private val context: Context) {
             .put("hrN", hr.size)
             .put("sleepMin", readSleepMinutes24h())
             .put("at", Instant.now().toEpochMilli())
-        if (has(OxygenSaturationRecord::class)) { val (a, n) = readSpo2(); out.put("spo2Avg", a?.let { round1(it) } ?: JSONObject.NULL).put("spo2N", n) }
-        if (has(HeartRateVariabilityRmssdRecord::class)) { val (a, n) = readHrv(); out.put("hrvAvg", a?.let { Math.round(it).toInt() } ?: JSONObject.NULL).put("hrvN", n) }
-        if (has(RestingHeartRateRecord::class)) { out.put("restHr", readRestingHr() ?: JSONObject.NULL) }
-        if (has(RespiratoryRateRecord::class)) { out.put("respAvg", readRespiratoryRate()?.let { round1(it) } ?: JSONObject.NULL) }
+        if (has(OxygenSaturationRecord::class)) runCatching { val (a, n) = readSpo2(); out.put("spo2Avg", a?.let { round1(it) } ?: JSONObject.NULL).put("spo2N", n) }
+        if (has(HeartRateVariabilityRmssdRecord::class)) runCatching { val (a, n) = readHrv(); out.put("hrvAvg", a?.let { Math.round(it).toInt() } ?: JSONObject.NULL).put("hrvN", n) }
+        if (has(RestingHeartRateRecord::class)) runCatching { out.put("restHr", readRestingHr() ?: JSONObject.NULL) }
+        if (has(RespiratoryRateRecord::class)) runCatching { out.put("respAvg", readRespiratoryRate()?.let { round1(it) } ?: JSONObject.NULL) }
         return out
     }
 }
