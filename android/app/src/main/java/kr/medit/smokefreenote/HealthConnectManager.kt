@@ -91,37 +91,51 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
+    /** 한 번에 1,000건까지만 오므로 pageToken 을 끝까지 따라가며 모읍니다 */
+    private suspend fun <T : androidx.health.connect.client.records.Record> readAll(
+        type: kotlin.reflect.KClass<T>, from: Instant, to: Instant
+    ): List<T> {
+        val all = ArrayList<T>()
+        var token: String? = null
+        do {
+            val r = client.readRecords(ReadRecordsRequest(type, TimeRangeFilter.between(from, to), pageToken = token))
+            all.addAll(r.records)
+            token = r.pageToken
+        } while (token != null)
+        return all
+    }
+
     private fun avg(xs: List<Double>): Double? = if (xs.isEmpty()) null else xs.average()
     private fun round1(x: Double): Double = Math.round(x * 10.0) / 10.0
 
     /** 지난 24시간 산소포화도(%) 평균과 개수 */
     suspend fun readSpo2(): Pair<Double?, Int> {
         val now = Instant.now()
-        val r = client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
-        val v = r.records.map { it.percentage.value }
+        val recs = readAll(OxygenSaturationRecord::class, now.minusSeconds(86_400), now)
+        val v = recs.map { it.percentage.value }
         return Pair(avg(v), v.size)
     }
 
     /** 지난 24시간 심박변이(RMSSD · ms) 평균과 개수 */
     suspend fun readHrv(): Pair<Double?, Int> {
         val now = Instant.now()
-        val r = client.readRecords(ReadRecordsRequest(HeartRateVariabilityRmssdRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
-        val v = r.records.map { it.heartRateVariabilityMillis }
+        val recs = readAll(HeartRateVariabilityRmssdRecord::class, now.minusSeconds(86_400), now)
+        val v = recs.map { it.heartRateVariabilityMillis }
         return Pair(avg(v), v.size)
     }
 
     /** 지난 48시간 안정시 심박 중 가장 최근 값 (bpm) */
     suspend fun readRestingHr(): Long? {
         val now = Instant.now()
-        val r = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, TimeRangeFilter.between(now.minusSeconds(2 * 86_400), now)))
-        return r.records.maxByOrNull { it.time }?.beatsPerMinute
+        val r = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, TimeRangeFilter.between(now.minusSeconds(2 * 86_400), now), ascendingOrder = false, pageSize = 1))
+        return r.records.firstOrNull()?.beatsPerMinute
     }
 
     /** 지난 24시간 호흡수(분당) 평균 */
     suspend fun readRespiratoryRate(): Double? {
         val now = Instant.now()
-        val r = client.readRecords(ReadRecordsRequest(RespiratoryRateRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
-        return avg(r.records.map { it.rate })
+        val recs = readAll(RespiratoryRateRecord::class, now.minusSeconds(86_400), now)
+        return avg(recs.map { it.rate })
     }
 
     /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}
