@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
         // 핵심 셋(걸음·심박·수면)이 허락되면 읽습니다 — 시계 센서 쪽은 허락한 것만 따라옵니다
+        getSharedPreferences("health", MODE_PRIVATE).edit().putBoolean("sensorAsked", true).apply()   // 시계 센서 권한을 한 번 물었다는 표시만 남깁니다 (건강 값 아님)
         if (granted.containsAll(health.corePermissions)) pushHealth()
         else callback("""{"error":"denied"}""")
     }
@@ -108,7 +109,10 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
-                if (health.hasAllPermissions()) pushHealth()   // 핵심 권한만 있어도 읽습니다 (시계 센서 권한은 첫 요청 때만 함께 묻습니다)
+                // 핵심 권한이 있고 (시계 센서 권한도 다 있거나 이미 한 번 물었으면) 바로 읽습니다.
+                // 예전 버전에서 핵심 셋만 허락한 사용자는 센서 권한을 아직 안 물었으므로 한 번 더 묻습니다 — 거절해도 다음부터는 핵심 값만 읽습니다.
+                val asked = getSharedPreferences("health", MODE_PRIVATE).getBoolean("sensorAsked", false)
+                if (health.hasEveryPermission() || (asked && health.hasAllPermissions())) pushHealth()
                 else askHealth.launch(health.permissions)
             }
         }
