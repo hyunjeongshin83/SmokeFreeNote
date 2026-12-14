@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
         try { File(cacheDir, "photos").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
     }
 
-    /* 웹 화면이 요청한 종류대로 엽니다 — 사진(image/*)이면 갤러리 + 카메라, 백업 가져오기(.json)면 파일 고르기 (#113 리뷰).
+    /* 웹 화면이 요청한 종류대로 엽니다 — 사진(image 종류)이면 갤러리 + 카메라, 백업 가져오기(.json)면 파일 고르기 (#113 리뷰).
        선택기가 이미 열려 있으면 두 번째 요청은 받지 않습니다(결과가 엇갈리지 않게). */
     private fun openChooser(params: WebChromeClient.FileChooserParams): Boolean {
         val types = params.acceptTypes.filter { it.isNotBlank() }
