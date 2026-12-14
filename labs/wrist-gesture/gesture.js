@@ -12,13 +12,13 @@
   else root.WristGesture = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var DEF = { alpha: 0.9, down: 20, up: 45, riseMax: 1.6, lowerMax: 1.6, holdMin: 1.0, holdMax: 4.5, shakeMax: 0.9, gapMin: 8, gapMax: 60, minCount: 3, cooldown: 300 };
+  var DEF = { alpha: 0.9, down: 20, up: 45, riseMax: 1.6, lowerMax: 1.6, holdMin: 1.0, holdMax: 4.5, shakeMax: 1.2, gapMin: 8, gapMax: 60, minCount: 3, cooldown: 300 };
   var G = 9.80665;
 
   function create(opt) {
     var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (opt) Object.keys(opt).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(DEF, k) && isFinite(+opt[k])) o[k] = +opt[k]; });   // 자기 칸만 · 숫자만
     var gx = 0, gy = 0, gz = G, inited = false, lastT = null;
-    var state = "idle", tDown = null, tUp = null, holdN = 0, holdS = 0, holdSS = 0, tHoldEnd = null;
+    var state = "idle", tDown = null, tUp = null, holdN = 0, hss = 0, prev = null, tHoldEnd = null;   // hss: 머무는 동안 표본 사이 가속도 벡터 차이의 제곱합 (크기가 같고 방향만 바뀌는 흔들림도 잡게)
     var gestures = [], total = 0, lastCand = -Infinity, out = [];
 
     function elevOf() { var n = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; return Math.asin(Math.max(-1, Math.min(1, gx / n))) * 180 / Math.PI; }
@@ -27,32 +27,34 @@
       var t = +s.t, ax = +s.ax, ay = +s.ay, az = +s.az;
       if (!isFinite(t) || !isFinite(ax) || !isFinite(ay) || !isFinite(az)) return null;
       if (lastT !== null && t <= lastT) return null;   // 시간이 거꾸로 가거나 같은 표본은 버린다
-      if (lastT !== null && t - lastT > 1000) { state = "idle"; inited = false; }   // 1초 넘게 끊기면 처음부터
+      if (lastT !== null && t - lastT > 1000) { state = "idle"; inited = false; gestures = []; prev = null; }   // 1초 넘게 끊기면 처음부터 (끊기 전 동작과 잇지 않는다)
       lastT = t;
       if (!inited) { gx = ax; gy = ay; gz = az; inited = true; }
       else { var a = o.alpha; gx = a * gx + (1 - a) * ax; gy = a * gy + (1 - a) * ay; gz = a * gz + (1 - a) * az; }
-      var e = elevOf(), mag = Math.sqrt(ax * ax + ay * ay + az * az), sec = t / 1000, got = null;
+      var e = elevOf(), sec = t / 1000, got = null, cur = [ax, ay, az];
 
       if (state === "idle") { if (e < o.down) { state = "down"; tDown = sec; } }
       else if (state === "down") {
         if (e < o.down) tDown = sec;                       // 내려 있는 동안 마지막 순간을 기억
-        else if (e >= o.up) { if (sec - tDown <= o.riseMax) { state = "hold"; tUp = sec; holdN = 0; holdS = 0; holdSS = 0; } else state = "idle"; }
+        else if (e >= o.up) { if (sec - tDown <= o.riseMax) { state = "hold"; tUp = sec; holdN = 0; hss = 0; } else state = "idle"; }
       } else if (state === "hold") {
-        if (e >= o.up) { holdN++; holdS += mag; holdSS += mag * mag; if (sec - tUp > o.holdMax) state = "idle"; }   // 너무 오래 들고 있으면 휴대폰 보기 등
+        if (e >= o.up) { if (prev) { var dx = ax - prev[0], dy = ay - prev[1], dz = az - prev[2]; holdN++; hss += dx * dx + dy * dy + dz * dz; } if (sec - tUp > o.holdMax) state = "idle"; }   // 너무 오래 들고 있으면 휴대폰 보기 등
         else { tHoldEnd = sec; state = "lower"; }
       } else if (state === "lower") {
         if (e < o.down) {
-          var hold = tHoldEnd - tUp, mean = holdN ? holdS / holdN : 0, sd = holdN > 1 ? Math.sqrt(Math.max(0, holdSS / holdN - mean * mean)) : 0;
+          var hold = tHoldEnd - tUp, sd = 0;
+          if (holdN > 0) sd = Math.sqrt(hss / holdN);   // 표본 사이 흔들림의 크기 (천천히 드는 방향 변화는 거의 안 잡히고, 떨림·흔듦은 잡힌다)
           if (sec - tHoldEnd <= o.lowerMax && hold >= o.holdMin && hold <= o.holdMax && sd <= o.shakeMax) { got = { t: tUp * 1000, hold: +hold.toFixed(2) }; gestures.push(got); total++; }
           state = "down"; tDown = sec;
         } else if (e >= o.up) { state = "hold"; }          // 다시 올렸다 (머무름 계속)
         else if (sec - tHoldEnd > o.lowerMax) state = "idle";
       }
+      prev = cur;
       if (got) {
         var g = gestures, i = g.length - 1, n = 1;
         while (i > 0) { var gap = (g[i].t - g[i - 1].t) / 1000; if (gap < o.gapMin || gap > o.gapMax) break; n++; i--; }
-        if (n >= o.minCount && (got.t - lastCand) / 1000 >= o.cooldown) { lastCand = got.t; var c = { t: got.t, n: n }; out.push(c); return c; }
         if (g.length > 50) gestures = g.slice(-20);
+        if (n >= o.minCount && (t - lastCand) / 1000 >= o.cooldown) { lastCand = t; var c = { t: got.t, at: t, n: n }; out.push(c); if (out.length > 50) out.shift(); return c; }   // 쉬는 시간은 실제로 묻는 때(at) 기준 · 목록은 최근 50개만
       }
       return null;
     }

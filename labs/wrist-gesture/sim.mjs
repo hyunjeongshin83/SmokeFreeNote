@@ -1,5 +1,5 @@
 // 가짜 손목 가속도 만들기 — 실제 사람 자료가 아님. 동작의 모양(올림·머무름·내림, 간격)만 문헌의 대략값으로 흉내 낸다.
-// 흡연: 한 개비 5~7분, 모금 간격 20~50초, 입에 머무름 1.2~3초 (StopWatch·Sense2Quit 의 서술을 따른 가정)
+// 간격은 모두 동작 시작부터 다음 동작 시작까지. 흡연: 한 개비 5~7분, 모금 간격 20~50초, 입에 머무름 1.2~3초 (StopWatch·Sense2Quit 의 서술을 따른 가정)
 // 먹기: 한 입 간격 8~25초, 머무름 0.2~0.8초 · 마시기: 간격 30~90초, 머무름 1.5~4초 · 휴대폰 보기: 팔을 30~55°로 오래 듦
 // 걷기: 1Hz 팔 흔들기 · 얼굴 만지기: 띄엄띄엄 한 번씩 · 손떨림(4~6Hz)은 옵션
 const G = 9.80665;
@@ -14,12 +14,12 @@ function bringToMouth(r, keys, t, rest, hold, mouth = U(r, 55, 80)) {
   return t + rise + hold + lower;
 }
 export const ACT = {
-  smoke(r, T0, dur) { const k = [], rest = () => U(r, -15, 12); let t = T0 + U(r, 2, 10); while (t < T0 + dur - 8) { t = bringToMouth(r, k, t, rest(), U(r, 1.2, 3.0)); t += U(r, 20, 50); } return k; },
-  eat(r, T0, dur) { const k = []; let t = T0 + U(r, 1, 5); while (t < T0 + dur - 4) { t = bringToMouth(r, k, t, U(r, 0, 15), U(r, 0.2, 0.8), U(r, 50, 70)); t += U(r, 8, 25); } return k; },
-  drink(r, T0, dur) { const k = []; let t = T0 + U(r, 2, 20); while (t < T0 + dur - 8) { t = bringToMouth(r, k, t, U(r, -10, 15), U(r, 1.5, 4.0), U(r, 55, 85)); t += U(r, 30, 90); } return k; },
+  smoke(r, T0, dur) { const k = [], rest = () => U(r, -15, 12); let t = T0 + U(r, 2, 10); while (t < T0 + dur - 8) { const s = t, e = bringToMouth(r, k, t, rest(), U(r, 1.2, 3.0)); t = Math.max(e + 1, s + U(r, 20, 50)); } return k; },
+  eat(r, T0, dur) { const k = []; let t = T0 + U(r, 1, 5); while (t < T0 + dur - 4) { const s = t, e = bringToMouth(r, k, t, U(r, 0, 15), U(r, 0.2, 0.8), U(r, 50, 70)); t = Math.max(e + 1, s + U(r, 8, 25)); } return k; },
+  drink(r, T0, dur) { const k = []; let t = T0 + U(r, 2, 20); while (t < T0 + dur - 8) { const s = t, e = bringToMouth(r, k, t, U(r, -10, 15), U(r, 1.5, 4.0), U(r, 55, 85)); t = Math.max(e + 1, s + U(r, 30, 90)); } return k; },
   phone(r, T0, dur) { const k = []; let t = T0; while (t < T0 + dur - 2) { const e = U(r, 30, 55), held = U(r, 5, 60); k.push({ t, e: U(r, -10, 10) }, { t: t + 1, e }, { t: t + 1 + held, e: e + U(r, -5, 5) }, { t: t + 2 + held, e: U(r, -10, 10) }); t += 2 + held + U(r, 2, 20); } return k; },
   walk(r, T0, dur) { const k = [], f = U(r, 0.8, 1.1); for (let t = T0; t < T0 + dur; t += 0.25 / f) k.push({ t, e: -10 + 20 * Math.sin(2 * Math.PI * f * (t - T0)) + N(r) * 2 }); return k; },
-  face(r, T0, dur) { const k = []; let t = T0 + U(r, 10, 120); while (t < T0 + dur - 8) { t = bringToMouth(r, k, t, U(r, -10, 15), U(r, 0.5, 3.0), U(r, 50, 75)); t += U(r, 60, 300); } return k; },
+  face(r, T0, dur) { const k = []; let t = T0 + U(r, 10, 120); while (t < T0 + dur - 8) { const s = t, e = bringToMouth(r, k, t, U(r, -10, 15), U(r, 0.5, 3.0), U(r, 50, 75)); t = Math.max(e + 1, s + U(r, 60, 300)); } return k; },
   rest(r, T0, dur) { return [{ t: T0, e: U(r, -20, 5) }, { t: T0 + dur, e: U(r, -20, 5) }]; },
 };
 

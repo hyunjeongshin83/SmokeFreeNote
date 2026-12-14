@@ -14,8 +14,8 @@ test("손목 동작: 쉬기·걷기·휴대폰 10분은 묻지 않는다", () =>
   for (const a of ["rest", "walk", "phone"]) for (const seed of [1, 2, 3]) assert.equal(one(a, 600, seed).candidates.length, 0, a + " " + seed);
 });
 test("손목 동작: 한 번 물은 뒤 5분 안에는 다시 묻지 않는다", () => {
-  const r = one("smoke", 600, 9); assert.ok(r.candidates.length <= 2);
-  for (let i = 1; i < r.candidates.length; i++) assert.ok(r.candidates[i].t - r.candidates[i - 1].t >= 300000);
+  const r = one("smoke", 900, 9); assert.ok(r.candidates.length >= 1, "적어도 한 번은 묻는다"); assert.ok(r.candidates.length <= 3);
+  for (let i = 1; i < r.candidates.length; i++) assert.ok(r.candidates[i].at - r.candidates[i - 1].at >= 300000);
 });
 test("손목 동작: 이상한 표본·거꾸로 가는 시간·끊김에도 멈추지 않는다", () => {
   const d = W.create();
