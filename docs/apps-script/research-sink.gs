@@ -94,6 +94,8 @@ function hasApp1(b) {
   var i = 2;
   while (i + 4 <= b.length) {
     if ((b[i] & 255) !== 0xFF) return false;
+    while (i + 1 < b.length && (b[i + 1] & 255) === 0xFF) i++;   // 표식 앞에 FF 를 여러 번 채워도 된다(규격)
+    if (i + 4 > b.length) return false;
     var m = b[i + 1] & 255; if (m === 0xDA || m === 0xD9) return false; if (m === 0xE1) return true;
     if (m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
     i += 2 + (((b[i + 2] & 255) << 8) | (b[i + 3] & 255));
