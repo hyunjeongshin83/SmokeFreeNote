@@ -353,8 +353,8 @@
   }
   // ── 연구실로 보내기 (labUrl 이 있을 때만) — 참여자 Google 로그인 없이 연구실 수신 주소로 표를 보낸다. 세대 · 동의 관문은 api() 와 같다 ──
   // needConsent=false 는 「지우기 요청」용 — 동의를 거두는 쪽이므로 동의가 꺼져 있어도 보낼 수 있다(세대만 확인).
-  var photoFlight = [];   // 지금 가고 있는 사진 요청 — 사진 동의를 끄면 바로 끊는다
-  function abortPhotos() { photoFlight.splice(0).forEach(function (a) { try { a.abort(); } catch (e) {} }); }
+  var photoFlight = [], photoGen = 0;   // photoGen: 사진 동의를 끌 때마다 올려, 그 전에 시작한 전송이 나중에 다시 살아나지 않게   // 지금 가고 있는 사진 요청 — 사진 동의를 끄면 바로 끊는다
+  function abortPhotos() { photoGen++; photoFlight.splice(0).forEach(function (a) { try { a.abort(); } catch (e) {} }); }
   function labPost(body, my, needConsent) {
     var c = config();
     if (!c.lab) return Promise.reject(new Error("no_lab"));
@@ -374,7 +374,7 @@
   var PHOTO_MAX = 300 * 1024, PID_ID = /^[a-z0-9]{6,24}$/;
   function b64(buf) { var b = new Uint8Array(buf), s = "", i; for (i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return root.btoa ? root.btoa(s) : Buffer.from(b).toString("base64"); }
   // 사진 동의는 그때의 동의 문구 버전에 묶는다 — 문구가 바뀌면 다시 골라야 한다. 끄면 가고 있는 사진도 바로 끊는다. 저장이 안 되면 false
-  function setPhotos(on) { var n = readState(); n.photos = on === true; n.photosV = n.photos ? String(config().consentVersion || "") : null; if (!n.photos) { n.photoPending = []; abortPhotos(); } var ok = writeState(n); onChange(); return ok; }
+  function setPhotos(on) { var n = readState(), v = String(config().consentVersion || ""); if (on === true && n.photosV !== v) n.photoPending = []; n.photos = on === true; n.photosV = n.photos ? v : null; if (!n.photos) { n.photoPending = []; abortPhotos(); } /* 다른 문구 때 쌓인 대기 사진은 새 동의로 보내지 않는다 */ var ok = writeState(n); onChange(); return ok; }
   function pendingPhotos() { var a = readState().photoPending; return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string" && PID_ID.test(x); }) : []; }
   function markPending(id, add) {
     if (add && !photoConsented()) add = false;   // 동의가 꺼진 뒤에는 다시 보낼 목록에 넣지 않는다
@@ -390,13 +390,16 @@
     if (!s0.pid || s0.fileId !== "lab") { markPending(m.id, true); return Promise.resolve({ ok: false, why: "not_yet" }); }   // 표를 먼저 보낸 뒤(번호가 생긴 뒤) 보낸다
     if (!blob || typeof blob.arrayBuffer !== "function") return Promise.resolve({ ok: false, why: "no_blob" });
     if (blob.size > PHOTO_MAX) return Promise.resolve({ ok: false, why: "too_big" });
+    if (typeof AbortController === "undefined") return Promise.resolve({ ok: false, why: "no_abort" });   // 끄면 바로 끊을 수 없는 브라우저에서는 사진을 보내지 않는다
+    var gen = photoGen;
     markPending(m.id, true);   // 보내기 전에 먼저 남긴다 — 보내는 중에 앱이 닫혀도 다음에 다시 보낸다. 성공하면 뺀다
     return blob.arrayBuffer().then(function (buf) {
+      if (gen !== photoGen) throw stopErr();   // 읽는 사이에 사진 동의를 껐다(다시 켰어도) — 그 전의 전송은 버린다
       var u = new Uint8Array(buf); if (u.length < 4 || u[0] !== 0xFF || u[1] !== 0xD8) throw new Error("not_jpeg");   // 다시 그린 JPEG 만
       var code = typeof m.code === "string" && /^[0-9A-Za-z-]{4,32}$/.test(m.code) ? m.code : "";
       return labPost({ action: "photo", pid: s0.pid, consentVersion: config().consentVersion, id: m.id, t: typeof m.t === "number" && isFinite(m.t) ? m.t : null, code: code, jpeg: b64(buf) }, my, "photo");
     }).then(function () { markPending(m.id, false); return { ok: true }; },
-      function (e) { var keep = !(e && e.stopped) && photoConsented() && !(e && e.message === "not_jpeg"); markPending(m.id, keep); return { ok: false, why: String(e && e.message || e).slice(0, 40) }; });
+      function (e) { var msg = String(e && e.message || ""), final = /^(not_jpeg|lab_(photo_limit|has_exif|bad_photo|not_jpeg))$/.test(msg); var keep = gen === photoGen && !(e && e.stopped) && photoConsented() && !final; markPending(m.id, keep); /* 다시 보내도 안 될 거절은 목록에서 뺀다 */ return { ok: false, why: String(e && e.message || e).slice(0, 40) }; });
   }
   function cancelAll() {
     epoch++; busy = false; dirty = false;   // 진행 중인 로그인·조회·업로드를 모두 무효로 하고

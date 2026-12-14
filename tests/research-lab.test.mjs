@@ -134,8 +134,9 @@ test("사진: 「사진도 보내기」를 끄면 가고 있던 사진 요청도
 });
 test("사진: 동의 문구 버전이 바뀌면 사진 동의는 다시 골라야 한다 · 참여를 끄면 사진 동의도 지운다 (Sourcery)", async () => {
   const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
-  globalThis.SF_RESEARCH_CONFIG.consentVersion = "v2"; assert.equal(R.photoConsented(), false, "새 문구에는 옛 사진 동의가 이어지지 않음");
   globalThis.SF_RESEARCH_CONFIG.consentVersion = "v1"; assert.equal(R.photoConsented(), true);
+  globalThis.SF_RESEARCH_CONFIG.consentVersion = "v2"; await R.enable(); assert.equal(R.photoConsented(), false, "참여는 새 문구로 동의했어도 옛 사진 동의는 이어지지 않음");
+  R.setPhotos(true); assert.equal(R.photoConsented(), true); globalThis.SF_RESEARCH_CONFIG.consentVersion = "v1"; await R.enable();
   R.disable(); assert.equal(R.state().photos, false);
 });
 test("사진: 참여를 끄면 사진 동의도 효력이 없다", async () => {
