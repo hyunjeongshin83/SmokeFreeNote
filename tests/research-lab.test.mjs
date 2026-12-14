@@ -100,6 +100,22 @@ test("사진: 못 보내면 다시 보낼 목록에 남고, 「사진도 보내�
   await R.sendPhoto({ id: "ghijkl34", t: 1 }, jpeg()); assert.deepEqual(R.pendingPhotos(), ["ghijkl34"]);
   R.setPhotos(false); assert.deepEqual(R.pendingPhotos(), []);
 });
+test("사진: 이 기기에서 지워진 사진은 대기 목록에서 빠져 뒤의 사진을 막지 않는다 (Codex · 금주 #41 과 같은 문제)", async () => {
+  const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ ok: false }) });
+  for (const id of ["aaaaaa01", "bbbbbb02", "cccccc03"]) await R.sendPhoto({ id, t: 1 }, jpeg());
+  assert.deepEqual(R.pendingPhotos(), ["aaaaaa01", "bbbbbb02", "cccccc03"]);
+  R.dropPending("aaaaaa01"); R.dropPending("cccccc03");
+  assert.deepEqual(R.pendingPhotos(), ["bbbbbb02"]);
+});
+test("사진: 「보낸 자료 지우기」를 하면 대기 목록과 사진 동의도 지워 다시 참여해도 옛 사진이 올라가지 않는다 (Codex)", async () => {
+  const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ ok: false }) });
+  await R.sendPhoto({ id: "dddddd04", t: 1 }, jpeg()); assert.deepEqual(R.pendingPhotos(), ["dddddd04"]);
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  await R.deleteRemote();
+  assert.deepEqual(R.pendingPhotos(), []); assert.equal(R.state().photos, false);
+});
 test("사진: 참여를 끄면 사진 동의도 효력이 없다", async () => {
   const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
   R.disable(); assert.equal(R.photoConsented(), false);
