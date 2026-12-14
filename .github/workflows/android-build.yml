@@ -91,7 +91,8 @@ jobs:
       group: apk-latest-publish
       cancel-in-progress: false
     steps:
-      - uses: actions/download-artifact@v4
+      # 쓰기 토큰이 있는 작업이라 태그가 아니라 커밋으로 고정합니다 (v4.3.0 · #115 Sourcery)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: smokefreenote-debug-${{ github.run_number }}
           path: apk
@@ -109,11 +110,26 @@ jobs:
             --jq "[.workflow_runs[] | select(.run_number > $RUN) | select(.event != \"pull_request\") | select(.conclusion != \"failure\" and .conclusion != \"cancelled\")] | length")
           if [ "$newer" -gt 0 ]; then echo "더 새 빌드가 있어 #${RUN} 은 올리지 않습니다"; exit 0; fi
           f=$(ls apk/*.apk | head -n1)
-          cp "$f" smokefreenote-debug.apk
           notes="금연노트 안드로이드 시험용(디버그) 빌드 #${RUN} · 커밋 ${SHA:0:7}. 스토어 앱이 아니어서 설치할 때 「출처를 알 수 없는 앱」 허용과 Play 프로텍트 경고가 나올 수 있습니다. main 빌드마다 이 파일이 새것으로 바뀝니다."
-          if gh release view apk-latest --repo "$REPO" >/dev/null 2>&1; then
-            gh release edit apk-latest --repo "$REPO" --title "금연노트 안드로이드 (시험용 최신)" --notes "$notes" --prerelease --target "$SHA"
-          else
-            gh release create apk-latest --repo "$REPO" --title "금연노트 안드로이드 (시험용 최신)" --notes "$notes" --prerelease --target "$SHA"
+          title="금연노트 안드로이드 (시험용 최신)"
+          # 릴리스가 정말 없을 때(404)만 새로 만든다 — 일시적인 API 오류는 그대로 실패시킨다 (#115 Sourcery)
+          if ! out=$(gh api "repos/$REPO/releases/tags/apk-latest" --jq .id 2>&1); then
+            if printf '%s' "$out" | grep -q 'HTTP 404'; then
+              gh release create apk-latest --repo "$REPO" --title "$title" --notes "$notes" --prerelease --target "$SHA"
+            else
+              echo "릴리스 조회 실패: $out" >&2; exit 1
+            fi
           fi
-          gh release upload apk-latest smokefreenote-debug.apk --repo "$REPO" --clobber
+          rid=$(gh api "repos/$REPO/releases/tags/apk-latest" --jq .id)
+          # 새 파일을 다른 이름으로 다 올린 뒤에 옛 파일을 지우고 이름을 바꾼다 —
+          # 올리기가 실패하면 옛 APK 와 옛 설명이 그대로 남는다 (#115 Sourcery)
+          tmp="smokefreenote-debug-${RUN}.apk"
+          cp "$f" "$tmp"
+          gh api "repos/$REPO/releases/$rid/assets" --paginate --jq ".[] | select(.name == \"$tmp\") | .id" \
+            | while read -r id; do gh api -X DELETE "repos/$REPO/releases/assets/$id"; done
+          gh release upload apk-latest "$tmp" --repo "$REPO"
+          new_id=$(gh api "repos/$REPO/releases/$rid/assets" --paginate --jq ".[] | select(.name == \"$tmp\") | .id")
+          gh api "repos/$REPO/releases/$rid/assets" --paginate --jq '.[] | select(.name == "smokefreenote-debug.apk") | .id' \
+            | while read -r id; do gh api -X DELETE "repos/$REPO/releases/assets/$id"; done
+          gh api -X PATCH "repos/$REPO/releases/assets/$new_id" -f name=smokefreenote-debug.apk >/dev/null
+          gh release edit apk-latest --repo "$REPO" --title "$title" --notes "$notes" --prerelease --target "$SHA"
