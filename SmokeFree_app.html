@@ -531,6 +531,24 @@ html.big body{zoom:1.18;}
       </ul>
       <p class="disc" style="text-align:left">액상형 20종 목록은 보도를 모아 정리한 것이라 식약처 고시 원문과 다를 수 있어요. 제품별 검사 결과는 식약처가 공개할 예정이라고 알려졌지만 공개됐는지는 확인하지 못했어요. 이 화면은 어떤 제품이 안전한지 알려 주지 않아요.</p>
     </div>
+    <div class="card" id="hq_card">
+      <div class="title">건강검진 값 가져오기</div>
+      <p class="sub">병원·기관이 준 건강검진 QR 을 폰 카메라로 비추면 이 화면이 열리고, 먼저 값을 보여 드려요. 「저장」을 눌러야 다른 기록과 함께 이 앱에 남아요. 서명이 없는 QR 이라 병원이 발급했는지는 확인하지 못해요.</p>
+      <input type="file" id="hq_file" accept="image/*" style="display:none">
+      <button class="btn ghost" id="hq_scan" type="button" style="display:none">QR 사진으로 읽기</button>
+      <div class="fld" style="margin-top:8px"><label for="hq_text">QR 글자 붙여넣기</label><input type="text" id="hq_text" maxlength="8000" placeholder="HQ1: 또는 주소를 붙여 넣어 주세요" autocomplete="off"></div>
+      <button class="btn ghost" id="hq_read" type="button">읽기</button>
+      <div id="hq_prev" style="display:none;margin-top:10px">
+        <div class="sub" id="hq_prev_t" style="font-weight:800;color:var(--ink)"></div>
+        <ul class="dev" id="hq_prev_l" style="margin-top:4px"></ul>
+        <p class="disc" id="hq_prev_r" style="text-align:left"></p>
+        <div class="row2"><button class="btn ghost" id="hq_cancel" type="button">취소</button><button class="btn" id="hq_save" type="button">저장</button></div>
+      </div>
+      <div class="sub" id="hq_last_t" style="margin-top:12px;font-weight:800;color:var(--ink);display:none"></div>
+      <ul class="dev" id="hq_list"></ul>
+      <button class="btn ghost" id="hq_undo" type="button" style="display:none;margin-top:8px">방금 가져온 것 되돌리기</button>
+      <p class="disc" style="text-align:left">숫자만 보여 주고 좋고 나쁨을 해석하지 않아요. 결과의 의미는 의사·약사와 상담해 주세요. 연구 파일에는 들어가지 않아요.</p>
+    </div>
   </section>
 
   <!-- ⑤ 도움 -->
@@ -684,6 +702,7 @@ html.big body{zoom:1.18;}
 <script src="iqos-ble.js"></script>
 <script src="coach.js"></script>
 <script src="today.js"></script>
+<script src="healthqr.js"></script>
 <script>
 (function(){
   var KEY = "smokefree.v1";
@@ -839,7 +858,7 @@ html.big body{zoom:1.18;}
     document.querySelector('#tabs button[data-v="start"]').hidden = !!st.start;
     if(v==="start") $("st_go").textContent = st.start ? "메인으로" : "시작하기";
     noStartCard(v);
-    if(v==="health") renderTimeline();
+    if(v==="health"){ renderTimeline(); renderHq(); }   // 백업을 불러오거나 다른 탭이 바꾼 검진 값도 화면에 맞춘다
     if(v==="log"){ renderLogs(); renderMedia(); tDateSync(); $("l_hnb").hidden = st.kind !== "hnb"; }
     if(v==="help"){ renderProfile(); renderNotif(); renderDevices(); renderResearch(); renderCoachHistory(); }
     if(v==="stats") renderStats();
@@ -1672,7 +1691,7 @@ html.big body{zoom:1.18;}
         }
         if(!save()){ st = JSON.parse(snap); toast("저장하지 못해 가져오기를 취소했어요. 저장 공간을 확인해 주세요"); $("p_file").value = ""; return; }   // 저장이 안 됐으면 사진도 지우지 않는다
         gone.forEach(function(m){ mTx("readwrite", function(x){ return x.delete(m.id); }).catch(function(){}); });   // 200건을 넘어 밀려난 사진은 저장이 끝난 뒤에 지운다
-        renderLogs(); renderQrList(); toast("기록 "+added+"건을 가져왔어요");
+        renderLogs(); renderQrList(); renderHq(); toast("기록 "+added+"건을 가져왔어요");
       }catch(e){ toast("금연노트 파일이 아니에요"); }
       $("p_file").value = "";
     };
@@ -1827,6 +1846,70 @@ html.big body{zoom:1.18;}
   })();
   function initNav(){ try{ history.replaceState({v: navCur}, ""); navOn = true; }catch(e){} }   // 첫 화면의 기록 칸 — 5분 버티기 바로가기(?sos=1)가 칸을 쌓기 전에 먼저 만들어 둔다
   if(st.start){ show("home"); tick(); } else show("start");
+  // 건강검진 QR (healthqr.js · docs/HEALTH-IMPORT.md 6절 1단계) — 읽기 → 미리보기 → 「저장」 때만 measures[] 에 kind "lab"
+  var hqCur = null, hqLastBatch = null, hqSeq = 0;   // hqSeq: 마지막으로 시작한 읽기만 미리보기를 바꾼다
+  function hqFmt(n){ return String(n); }   // QR 에 적힌 값 그대로 (저장되는 값과 같게)
+  function hqShow(res){
+    var H = window.HealthQR; hqCur = null; $("hq_prev").style.display = "none";
+    if(!H) return toast("이 앱 버전에서는 읽지 못해요");
+    if(!res || res.type !== "hq1"){ var why = res && res.type === "shc" ? "국제 표준 건강카드(SHC)는 아직 읽지 못해요" : res && res.type === "rejected" ? "QR 을 풀지 못했어요" : "건강검진 QR 이 아니에요"; return toast(why); }
+    var v = H.validateHQ(res.obj, new Date());
+    if(!v.ok) return toast(v.why || "읽을 수 있는 값이 없어요");
+    hqCur = v;
+    $("hq_prev_t").textContent = "검진일 " + v.date + " · " + v.items.length + "개 항목";
+    var ul = $("hq_prev_l"); ul.textContent = "";
+    v.items.slice(0, 60).forEach(function(it){ var li = document.createElement("li"), d = document.createElement("div"), b = document.createElement("b"); d.style.flex = "1"; d.textContent = it.name; b.textContent = hqFmt(it.val) + (it.unit ? " " + it.unit : ""); b.style.whiteSpace = "nowrap"; li.appendChild(d); li.appendChild(b); ul.appendChild(li); });
+    var extra = v.rejected.length ? "읽지 않은 것 " + v.rejected.length + "개 (모르는 항목이거나 범위 밖)" : "";
+    if(v.warnings.length) extra += (extra ? " · " : "") + "두 번 나온 항목은 첫 값만 써요";
+    $("hq_prev_r").textContent = extra; $("hq_prev_r").style.display = extra ? "" : "none";
+    $("hq_prev").style.display = "";
+    show("health"); setTimeout(function(){ try{ $("hq_card").scrollIntoView({block:"start"}); }catch(e){} }, 50);
+  }
+  function hqRead(text, tok){ var H = window.HealthQR; if(!H) return toast("이 앱 버전에서는 읽지 못해요"); if(tok !== undefined && tok !== hqSeq) return; var my = tok !== undefined ? tok : ++hqSeq; hqCur = null; $("hq_prev").style.display = "none";   // tok: 사진을 고른 순간 받은 번호 — 그 사이 다른 읽기가 시작됐으면 버린다
+    H.decodeAny(String(text || "")).then(function(r){ if(my === hqSeq) hqShow(r); }, function(){ if(my === hqSeq) toast("QR 을 풀지 못했어요"); }); }
+  function renderHq(){
+    var lab = st.measures.filter(function(m){ return m && m.kind === "lab" && m.v && typeof m.v.val === "number"; });
+    var dates = lab.map(function(m){ return (m.id || "").split(":")[1] || ""; }).filter(Boolean).sort();
+    var last = dates[dates.length - 1], ul = $("hq_list"); ul.textContent = "";
+    $("hq_last_t").style.display = last ? "" : "none";
+    if(last){
+      var H = window.HealthQR, rows = lab.filter(function(m){ return (m.id || "").split(":")[1] === last; });
+      $("hq_last_t").textContent = "가장 최근 검진 " + last + " · " + rows.length + "개 (가져온 값)";
+      rows.sort(function(a, b){ return a.t - b.t; }).forEach(function(m){ var it = H && H.DICT[m.v.k]; var li = document.createElement("li"), d = document.createElement("div"), b = document.createElement("b"); d.style.flex = "1"; d.textContent = it ? it.name : m.v.k; b.textContent = hqFmt(m.v.val) + (m.v.u ? " " + m.v.u : ""); b.style.whiteSpace = "nowrap"; li.appendChild(d); li.appendChild(b); ul.appendChild(li); });
+    }
+    $("hq_undo").style.display = hqLastBatch && lab.some(function(m){ return m.v.imp === hqLastBatch; }) ? "" : "none";
+  }
+  $("hq_read").onclick = function(){ var t = $("hq_text").value.trim(); if(!t) return toast("QR 글자를 붙여 넣어 주세요"); hqRead(t); };
+  if("BarcodeDetector" in window){ $("hq_scan").style.display = ""; }
+  $("hq_scan").onclick = function(){ $("hq_file").click(); };
+  $("hq_file").onchange = function(){
+    var f = $("hq_file").files[0]; $("hq_file").value = ""; if(!f) return;
+    if(f.size > 15 * 1024 * 1024) return toast("사진이 너무 커요. 더 작은 사진으로 해 주세요");   // 아주 큰 사진은 메모리가 모자랄 수 있다
+    var tok = ++hqSeq; hqCur = null; $("hq_prev").style.display = "none";
+    createImageBitmap(f).then(function(bmp){ return new BarcodeDetector({formats:["qr_code"]}).detect(bmp).then(function(r){ if(bmp.close) bmp.close(); return r; }); })
+      .then(function(r){ if(tok !== hqSeq) return; if(!r || !r.length) return toast("사진에서 QR 을 찾지 못했어요"); hqRead(r[0].rawValue, tok); }, function(){ if(tok === hqSeq) toast("사진을 읽지 못했어요"); });
+  };
+  $("hq_cancel").onclick = function(){ hqCur = null; $("hq_prev").style.display = "none"; };
+  $("hq_save").onclick = function(){
+    var H = window.HealthQR; if(!hqCur || !H) return;
+    var batch = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), recs = H.toRecords(hqCur, batch), before = st.measures.slice(), have = {};
+    st.measures.forEach(function(m){ if(m && m.kind === "lab" && m.id) have[m.id] = true; });
+    var add = recs.filter(function(r){ return !have[r.id]; });   // 같은 검진·항목은 한 번만
+    if(!add.length){ hqCur = null; $("hq_prev").style.display = "none"; return toast("이미 가져온 값이에요"); }
+    st.measures = add.concat(st.measures).sort(function(a, b){ return b.t - a.t; });
+    if(!save()){ st.measures = before; return toast("저장하지 못했어요. 저장 공간을 확인해 주세요"); }
+    hqLastBatch = batch; hqCur = null; $("hq_prev").style.display = "none"; $("hq_text").value = "";
+    renderHq(); toast(add.length + "개 값을 이 기기에 저장했어요");
+  };
+  $("hq_undo").onclick = function(){
+    if(!hqLastBatch) return; var before = st.measures.slice();
+    st.measures = st.measures.filter(function(m){ return !(m && m.kind === "lab" && m.v && m.v.imp === hqLastBatch); });
+    if(!save()){ st.measures = before; return toast("되돌리지 못했어요"); }
+    hqLastBatch = null; renderHq(); toast("방금 가져온 값을 지웠어요");
+  };
+  renderHq();
+  // 폰 카메라로 QR(주소 #hq1=…)을 비춰 열렸을 때 — # 뒤는 서버로 가지 않는다. 읽은 뒤 주소에서 지운다
+  try{ if(/#hq1=/.test(location.hash)){ var hqh = location.href; history.replaceState(history.state, "", location.pathname + location.search); setTimeout(function(){ hqRead(hqh); }, 0); } }catch(e){}
   // 홈 화면 바로가기 (manifest shortcuts): ?sos=1 → 5분 버티기, ?tab=log → 기록
   try{
     var q = new URLSearchParams(location.search);
