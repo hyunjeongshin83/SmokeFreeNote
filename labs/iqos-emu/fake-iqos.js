@@ -37,7 +37,7 @@
   function create(o) {
     o = o || {};
     var counter = (o.counter | 0) & 0xFFFF, days = o.days | 0, lat = o.latencyMs == null ? 5 : o.latencyMs;
-    var connected = false, polls = 0, lastCmdOk = null, bad = false, refusing = false;
+    var connected = false, gen = 0, polls = 0, attempts = 0, lastCmdOk = null, bad = false, refusing = false;
     var devL = [], chrL = [];
     function later(f) { setTimeout(f, lat); }
     var chr = {
@@ -46,19 +46,21 @@
       removeEventListener: function (t, f) { chrL = chrL.filter(function (x) { return x !== f; }); },
       startNotifications: function () { return connected ? Promise.resolve(chr) : Promise.reject(new Error("not_connected")); },
       writeValue: function (v) {
+        attempts++;   // 끊긴 뒤에도 앱이 묻는지 시험이 볼 수 있게, 실패한 시도도 센다 (#114 리뷰)
         if (!connected) return Promise.reject(new Error("not_connected"));
         polls++; lastCmdOk = sameCmd(v);
         if (!lastCmdOk) return Promise.resolve();          // 모르는 명령에는 답하지 않음
         var f = bad ? Uint8Array.from([0, 8, 0x88, 0x21, 0, 0xE8, 0x0F]) : frame(counter, days); bad = false;
-        later(function () { if (!connected) return; var ev = { target: { value: new DataView(f.buffer) } }; chrL.slice().forEach(function (h) { h(ev); }); });
+        var g = gen;   // 이 응답을 만든 연결 — 끊겼다 다시 붙었으면 옛 응답은 버린다 (#114 리뷰)
+        later(function () { if (!connected || g !== gen) return; var ev = { target: { value: new DataView(f.buffer) } }; chrL.slice().forEach(function (h) { h(ev); }); });
         return Promise.resolve();
       }
     };
     var svc = { uuid: CORE_SERVICE, getCharacteristic: function (u) { return u === SCP_CHAR ? Promise.resolve(chr) : Promise.reject(new Error("no_char")); } };
     var gatt = {
       get connected() { return connected; },
-      connect: function () { connected = true; return Promise.resolve({ getPrimaryService: function (u) { return u === CORE_SERVICE ? Promise.resolve(svc) : Promise.reject(new Error("no_service")); } }); },
-      disconnect: function () { connected = false; }
+      connect: function () { if (!connected) gen++; connected = true; return Promise.resolve({ getPrimaryService: function (u) { return u === CORE_SERVICE ? Promise.resolve(svc) : Promise.reject(new Error("no_service")); } }); },
+      disconnect: function () { if (!connected) return; connected = false; gen++; devL.slice().forEach(function (h) { h({ target: dev }); }); }   // 같은 기기를 쓰는 다른 쪽에도 끊김을 알림 (#114 리뷰)
     };
     var dev = {
       name: "IQOS ILUMA (에뮬레이터)", gatt: gatt,
@@ -76,10 +78,10 @@
       bluetooth: bluetooth,
       puff: function (n) { counter = (counter + (n == null ? 1 : n)) & 0xFFFF; return counter; },
       setCounter: function (v) { counter = (v | 0) & 0xFFFF; },
-      drop: function () { if (!connected) return; connected = false; devL.slice().forEach(function (h) { h({ target: dev }); }); },
+      drop: function () { if (!connected) return; connected = false; gen++; devL.slice().forEach(function (h) { h({ target: dev }); }); },
       garbage: function (on) { bad = on !== false; },
       refuse: function (on) { refusing = on !== false; },
-      state: function () { return { counter: counter, connected: connected, polls: polls, lastCmdOk: lastCmdOk }; }
+      state: function () { return { counter: counter, connected: connected, polls: polls, attempts: attempts, lastCmdOk: lastCmdOk }; }
     };
   }
   return { create: create, frame: frame, CORE_SERVICE: CORE_SERVICE, SCP_CHAR: SCP_CHAR };
