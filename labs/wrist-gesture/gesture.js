@@ -19,7 +19,7 @@
     var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (opt) Object.keys(opt).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(DEF, k) && isFinite(+opt[k])) o[k] = +opt[k]; });   // 자기 칸만 · 숫자만
     var gx = 0, gy = 0, gz = G, inited = false, lastT = null;
     var state = "idle", tDown = null, tUp = null, holdN = 0, holdS = 0, holdSS = 0, tHoldEnd = null;
-    var gestures = [], lastCand = -Infinity, out = [];
+    var gestures = [], total = 0, lastCand = -Infinity, out = [];
 
     function elevOf() { var n = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; return Math.asin(Math.max(-1, Math.min(1, gx / n))) * 180 / Math.PI; }
 
@@ -43,7 +43,7 @@
       } else if (state === "lower") {
         if (e < o.down) {
           var hold = tHoldEnd - tUp, mean = holdN ? holdS / holdN : 0, sd = holdN > 1 ? Math.sqrt(Math.max(0, holdSS / holdN - mean * mean)) : 0;
-          if (sec - tHoldEnd <= o.lowerMax && hold >= o.holdMin && hold <= o.holdMax && sd <= o.shakeMax) { got = { t: tUp * 1000, hold: +hold.toFixed(2) }; gestures.push(got); }
+          if (sec - tHoldEnd <= o.lowerMax && hold >= o.holdMin && hold <= o.holdMax && sd <= o.shakeMax) { got = { t: tUp * 1000, hold: +hold.toFixed(2) }; gestures.push(got); total++; }
           state = "down"; tDown = sec;
         } else if (e >= o.up) { state = "hold"; }          // 다시 올렸다 (머무름 계속)
         else if (sec - tHoldEnd > o.lowerMax) state = "idle";
@@ -56,8 +56,8 @@
       }
       return null;
     }
-    return { push: push, candidates: function () { return out.slice(); }, gestures: function () { return gestures.slice(); }, opts: o };
+    return { push: push, candidates: function () { return out.slice(); }, gestures: function () { return gestures.slice(); }, count: function () { return total; }, opts: o };   // gestures() 는 최근 것만 · count() 는 지금까지 모두
   }
-  function run(samples, opt) { var d = create(opt); for (var i = 0; i < samples.length; i++) d.push(samples[i]); return { candidates: d.candidates(), gestures: d.gestures() }; }
+  function run(samples, opt) { var d = create(opt); for (var i = 0; i < samples.length; i++) d.push(samples[i]); return { candidates: d.candidates(), gestures: d.gestures(), count: d.count() }; }
   return { create: create, run: run, DEF: DEF };
 });

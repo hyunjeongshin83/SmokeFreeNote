@@ -26,3 +26,6 @@ test("손목 동작: 이상한 표본·거꾸로 가는 시간·끊김에도 멈
   assert.deepEqual(d.candidates(), []);
   assert.equal(W.create({ __proto__: { minCount: 1 }, bogus: 1 }).opts.minCount, 3, "모르는 설정은 무시");
 });
+test("손목 동작: 오래 돌려도 센 입 동작 수(count)는 줄지 않는다 (Codex #120)", () => {
+  const r = one("eat", 3600, 77); assert.ok(r.count >= r.gestures.length); assert.ok(r.count > 50, "먹기 1시간이면 입 동작이 많다: " + r.count);
+});
