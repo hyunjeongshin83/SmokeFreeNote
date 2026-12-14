@@ -18,6 +18,7 @@ on:
       - 'index.html'
       - 'manifest.webmanifest'
       - 'sw.js'
+      - '*.js'   # 앱 묶음에 들어가는 research.js · today.js · healthqr.js 등
       - 'tools/build-packaged-app.py'
       - '.github/workflows/android-build.yml'
   pull_request:
@@ -27,6 +28,7 @@ on:
       - 'index.html'
       - 'manifest.webmanifest'
       - 'sw.js'
+      - '*.js'   # 앱 묶음에 들어가는 research.js · today.js · healthqr.js 등
       - 'tools/build-packaged-app.py'
       - '.github/workflows/android-build.yml'
   workflow_dispatch:

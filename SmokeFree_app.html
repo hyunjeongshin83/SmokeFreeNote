@@ -287,7 +287,7 @@ html.big body{zoom:1.18;}
       <button class="btn" id="st_go" style="margin-top:6px">시작하기</button>
       <a class="btn ghost" href="#pro" data-go="pro" id="st_pro" style="margin-top:9px;text-decoration:none;justify-content:center">약사·상담자와 함께 보기</a>
     </div>
-    <div class="card"><div class="sect">안심하세요</div><p class="sub" style="margin-top:0">기록은 이 기기에만 저장돼요. 앱이 서버로 보내지 않아요. (글꼴만 외부에서 받아요)</p></div>
+    <div class="card"><div class="sect">안심하세요</div><p class="sub" id="st_safe" style="margin-top:0">기록은 이 기기에만 저장돼요. 앱이 서버로 보내지 않아요. (글꼴만 외부에서 받아요)</p></div>
     <p class="disc">금연노트는 금연을 돕는 기록장이며 진료를 대신하지 않아요. 금연상담전화 1544-9030</p>
   </section>
 
@@ -427,7 +427,7 @@ html.big body{zoom:1.18;}
     </div>
     <div class="card" id="ph_card">
       <div class="title" style="font-size:1.375rem">사진·바코드로 남기기</div>
-      <p class="sub">무엇을 먹거나 피웠는지 사진을 찍어 두면, 사진에 찍힌 <b>촬영 시각</b>으로 기록돼요. 바코드가 보이면 번호도 읽어 와요. 사진은 이 기기에만 남고 서버로 가지 않으며 내보내기에도 들어가지 않아요.</p>
+      <p class="sub" id="ph_desc">무엇을 먹거나 피웠는지 사진을 찍어 두면, 사진에 찍힌 <b>촬영 시각</b>으로 기록돼요. 바코드가 보이면 번호도 읽어 와요. 사진은 이 기기에만 남고 서버로 가지 않으며 내보내기에도 들어가지 않아요.</p>
       <input type="file" id="ph_file" accept="image/*" capture="environment" style="display:none">
       <button class="btn ghost" id="ph_btn">사진 찍기·고르기</button>
       <div id="ph_form" style="display:none">
@@ -533,7 +533,7 @@ html.big body{zoom:1.18;}
     </div>
     <div class="card" id="hq_card">
       <div class="title">건강검진 값 가져오기</div>
-      <p class="sub">병원·기관이 준 건강검진 QR 을 폰 카메라로 비추면 이 화면이 열리고, 먼저 값을 보여 드려요. 「저장」을 눌러야 이 기기에만 남아요. 서명이 없는 QR 이라 병원이 발급했는지는 확인하지 못해요.</p>
+      <p class="sub">병원·기관이 준 건강검진 QR 을 폰 카메라로 비추면 이 화면이 열리고, 먼저 값을 보여 드려요. 「저장」을 눌러야 다른 기록과 함께 이 앱에 남아요. 서명이 없는 QR 이라 병원이 발급했는지는 확인하지 못해요.</p>
       <input type="file" id="hq_file" accept="image/*" style="display:none">
       <button class="btn ghost" id="hq_scan" type="button" style="display:none">QR 사진으로 읽기</button>
       <div class="fld" style="margin-top:8px"><label for="hq_text">QR 글자 붙여넣기</label><input type="text" id="hq_text" maxlength="8000" placeholder="HQ1: 또는 주소를 붙여 넣어 주세요" autocomplete="off"></div>
@@ -633,6 +633,8 @@ html.big body{zoom:1.18;}
       <div class="tipcard on" style="margin-top:10px"><div class="t">연구 동의 문구</div><div class="d" id="rs_consent" style="white-space:pre-wrap"></div></div>
       <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:800;color:var(--g6);min-height:44px;display:flex;align-items:center">저장되는 항목 보기</summary><p class="sub" style="margin-top:0">기록(당긴 정도·기분·상황·넘긴 방법·피움 여부)과 측정값·일별 요약이 모두 숫자로 들어가요. 숫자의 뜻은 파일 안 「codebook」 시트에 있어요.</p></details>
       <label class="chk"><input type="checkbox" id="rs_on"> <span id="rs_on_t">위 내용을 읽고 동의하며, 내 Drive 에 자동으로 저장해요</span></label>
+      <label class="chk" id="rs_photo_row" style="display:none"><input type="checkbox" id="rs_photo"> <span>찍은 사진도 연구실로 보내기 (선택)</span></label>
+      <p class="disc" id="rs_photo_d" style="display:none;text-align:left">가로세로 320픽셀로 줄이고 위치·기기 정보를 지운 사진만 가요. 메모는 가지 않아요. 「보낸 자료 지우기」를 누르면 사진도 지워 달라고 요청해요.</p>
       <p class="disc" id="rs_status" role="status" style="text-align:left"></p>
       <div class="row2">
         <button class="btn ghost" id="rs_now">지금 저장</button>
@@ -1342,7 +1344,7 @@ html.big body{zoom:1.18;}
       }
       evicted.forEach(function(m){ mTx("readwrite", function(x){ return x.delete(m.id); }).catch(function(){}); });   // 200건을 넘어 밀려난 사진도 지운다
       if(phCur === cur) phReset();
-      renderMedia(); toast("촬영 시각과 함께 남겼어요");
+      renderMedia(); toast("촬영 시각과 함께 남겼어요"); phLab(id);
     }).catch(function(){ toast("사진을 저장하지 못했어요. 저장 공간을 확인해 주세요"); })
       .then(function(){ phSaving = false; $("ph_save").disabled = false; });
   };
@@ -1742,7 +1744,7 @@ html.big body{zoom:1.18;}
     // 연구실로 보내는 설정이면 안내 문구도 그에 맞춘다 (보내는 곳이 사실과 다르게 적히지 않게)
     $("rs_on_t").textContent = c.lab ? "위 내용을 읽고 동의하며, 연구실로 자동으로 보내요" : "위 내용을 읽고 동의하며, 내 Drive 에 자동으로 저장해요";
     $("rs_del").textContent = c.lab ? "보낸 자료 지우기" : "Drive 파일 지우기";
-    if(c.lab) $("rs_intro").textContent = "참여하면 내 기록이 숫자로 바뀌어 연구실의 자료 표로 자동으로 보내져요. 이름·연락처·내가 적은 글·사진은 들어가지 않아요. 언제든 끄고, 보낸 자료를 지워 달라고 요청할 수 있어요.";
+    if(c.lab) $("rs_intro").textContent = "참여하면 내 기록이 숫자로 바뀌어 연구실의 자료 표로 자동으로 보내져요. 이름·연락처·내가 적은 글은 들어가지 않아요. " + (c.labPhotos ? "사진은 따로 동의한 경우에만 가요." : "사진도 들어가지 않아요.") + " 언제든 끄고, 보낸 자료를 지워 달라고 요청할 수 있어요.";
     var agreed = R.consented();   // 지금 문구의 버전에 동의한 경우만 켜진 것으로 본다
     $("rs_on").checked = agreed;
     var msg = "꺼져 있어요. 기록은 이 기기에만 있어요.";
@@ -1753,8 +1755,39 @@ html.big body{zoom:1.18;}
     }
     $("rs_status").textContent = msg;
     $("rs_now").disabled = !agreed; $("rs_del").disabled = !s.fileId;
+    // 사진도 연구실로 (labPhotos 설정 + 연구 참여 동의가 있을 때만 칸이 보임 · 기본 꺼짐)
+    var showPh = !!c.labPhotos && agreed && typeof R.photoConsented === "function";
+    $("rs_photo_row").style.display = showPh ? "" : "none"; $("rs_photo_d").style.display = showPh ? "" : "none";
+    $("rs_photo").checked = showPh && R.photoConsented();
+    phDesc();
   }
+  // 사진 설명·시작 화면 「안심하세요」를 지금 설정에 맞게 (보내지 않는데 보낸다고, 보내는데 안 보낸다고 적히지 않게)
+  var PH_DESC0 = null, SAFE0 = null;
+  function phDesc(){
+    if(PH_DESC0 === null){ PH_DESC0 = $("ph_desc").innerHTML; SAFE0 = $("st_safe").textContent; }   // 처음 문구를 기억해 둔다 (이 줄보다 먼저 불려도 되게)
+    var R = window.Research, on = !!(R && typeof R.photoConsented === "function" && !window.Native && R.photoConsented());
+    if(on) $("ph_desc").innerHTML = "무엇을 먹거나 피웠는지 사진을 찍어 두면, 사진에 찍힌 <b>촬영 시각</b>으로 기록돼요. 바코드가 보이면 번호도 읽어 와요. 사진은 이 기기에 남아요. 연구 참여에서 「사진도 보내기」를 켜 두셔서, 작게 줄이고 위치 정보를 지운 사진이 연구실로도 가요. 내보내기 파일에는 들어가지 않아요.";
+    else $("ph_desc").innerHTML = PH_DESC0;
+    var c = R && !window.Native ? R.config() : null;
+    $("st_safe").textContent = c && c.ready ? (c.lab ? "기록은 이 기기에 저장돼요. 연구 참여를 직접 켠 경우에만 연구실로 보내요. (글꼴만 외부에서 받아요)" : "기록은 이 기기에 저장돼요. 연구 참여를 직접 켠 경우에만 내 Google Drive 에 저장해요. (글꼴만 외부에서 받아요)") : SAFE0;
+  }
+  // 사진 한 장을 연구실로 — 동의했을 때만. 실패하면 research.js 가 다시 보낼 목록에 남긴다
+  function phLab(id){
+    var R = window.Research; if(!R || window.Native || typeof R.photoConsented !== "function" || !R.photoConsented()) return;
+    var m = st.media.filter(function(x){ return x.id === id; })[0]; if(!m){ if(R.dropPending) R.dropPending(id); return; }
+    mTx("readonly", function(x){ return x.get(id); }).then(function(blob){ if(blob) return R.sendPhoto({id:id, t:m.t, code:m.code}, blob); if(R.dropPending) R.dropPending(id); }).catch(function(){});   // 사진 파일이 없어졌으면 대기 목록에서도 뺀다
+  }
+  function phLabPending(){ var R = window.Research; if(!R || typeof R.pendingPhotos !== "function" || !R.photoConsented()) return; var have = {}; st.media.forEach(function(x){ if(x && x.id) have[x.id] = true; });
+    var live = R.pendingPhotos().filter(function(id){ if(have[id]) return true; if(R.dropPending) R.dropPending(id); return false; });   // 지워진 사진을 먼저 걸러야 남은 사진이 앞 20개에 밀려 영영 안 가는 일이 없다
+    live.slice(0, 20).forEach(phLab); }
   if(window.Research) window.Research.init({getState:function(){ return st; }, onChange:renderResearch});
+  $("rs_photo").onchange = function(){
+    var R = window.Research; if(!R || typeof R.setPhotos !== "function") return;
+    R.setPhotos(this.checked); toast(this.checked ? "이제부터 찍는 사진도 연구실로 보내요" : "사진은 이제 보내지 않아요. 이미 보낸 사진은 「보낸 자료 지우기」로 지울 수 있어요");
+    renderResearch();
+  };
+  phDesc(); phLabPending();
+  window.addEventListener("online", phLabPending);
   $("rs_on").onchange = function(){
     var box = this, R = window.Research; if(!R) return;
     if(!box.checked){ R.disable(); toast(R.config().lab ? "연구 참여를 껐어요. 이미 보낸 자료는 「보낸 자료 지우기」로 지울 수 있어요" : "연구 참여를 껐어요. Drive 의 파일은 그대로예요"); return renderResearch(); }
@@ -1814,8 +1847,8 @@ html.big body{zoom:1.18;}
   function initNav(){ try{ history.replaceState({v: navCur}, ""); navOn = true; }catch(e){} }   // 첫 화면의 기록 칸 — 5분 버티기 바로가기(?sos=1)가 칸을 쌓기 전에 먼저 만들어 둔다
   if(st.start){ show("home"); tick(); } else show("start");
   // 건강검진 QR (healthqr.js · docs/HEALTH-IMPORT.md 6절 1단계) — 읽기 → 미리보기 → 「저장」 때만 measures[] 에 kind "lab"
-  var hqCur = null, hqLastBatch = null;
-  function hqFmt(n){ return (Math.round(n * 100) / 100).toString(); }
+  var hqCur = null, hqLastBatch = null, hqSeq = 0;   // hqSeq: 마지막으로 시작한 읽기만 미리보기를 바꾼다
+  function hqFmt(n){ return String(n); }   // QR 에 적힌 값 그대로 (저장되는 값과 같게)
   function hqShow(res){
     var H = window.HealthQR; hqCur = null; $("hq_prev").style.display = "none";
     if(!H) return toast("이 앱 버전에서는 읽지 못해요");
@@ -1832,7 +1865,8 @@ html.big body{zoom:1.18;}
     $("hq_prev").style.display = "";
     show("health"); setTimeout(function(){ try{ $("hq_card").scrollIntoView({block:"start"}); }catch(e){} }, 50);
   }
-  function hqRead(text){ var H = window.HealthQR; if(!H) return toast("이 앱 버전에서는 읽지 못해요"); H.decodeAny(String(text || "")).then(hqShow, function(){ toast("QR 을 풀지 못했어요"); }); }
+  function hqRead(text){ var H = window.HealthQR; if(!H) return toast("이 앱 버전에서는 읽지 못해요"); var my = ++hqSeq; hqCur = null; $("hq_prev").style.display = "none";
+    H.decodeAny(String(text || "")).then(function(r){ if(my === hqSeq) hqShow(r); }, function(){ if(my === hqSeq) toast("QR 을 풀지 못했어요"); }); }
   function renderHq(){
     var lab = st.measures.filter(function(m){ return m && m.kind === "lab" && m.v && typeof m.v.val === "number"; });
     var dates = lab.map(function(m){ return (m.id || "").split(":")[1] || ""; }).filter(Boolean).sort();
@@ -1850,13 +1884,14 @@ html.big body{zoom:1.18;}
   $("hq_scan").onclick = function(){ $("hq_file").click(); };
   $("hq_file").onchange = function(){
     var f = $("hq_file").files[0]; $("hq_file").value = ""; if(!f) return;
+    if(f.size > 15 * 1024 * 1024) return toast("사진이 너무 커요. 더 작은 사진으로 해 주세요");   // 아주 큰 사진은 메모리가 모자랄 수 있다
     createImageBitmap(f).then(function(bmp){ return new BarcodeDetector({formats:["qr_code"]}).detect(bmp).then(function(r){ if(bmp.close) bmp.close(); return r; }); })
       .then(function(r){ if(!r || !r.length) return toast("사진에서 QR 을 찾지 못했어요"); hqRead(r[0].rawValue); }, function(){ toast("사진을 읽지 못했어요"); });
   };
   $("hq_cancel").onclick = function(){ hqCur = null; $("hq_prev").style.display = "none"; };
   $("hq_save").onclick = function(){
     var H = window.HealthQR; if(!hqCur || !H) return;
-    var batch = Date.now().toString(36), recs = H.toRecords(hqCur, batch), before = st.measures.slice(), have = {};
+    var batch = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), recs = H.toRecords(hqCur, batch), before = st.measures.slice(), have = {};
     st.measures.forEach(function(m){ if(m && m.kind === "lab" && m.id) have[m.id] = true; });
     var add = recs.filter(function(r){ return !have[r.id]; });   // 같은 검진·항목은 한 번만
     if(!add.length){ hqCur = null; $("hq_prev").style.display = "none"; return toast("이미 가져온 값이에요"); }
