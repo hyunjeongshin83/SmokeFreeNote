@@ -307,7 +307,7 @@
     return c.ready && s.on === true && s.consentVersion === c.consentVersion;
   }
   // 사진을 보내도 되는가: 연구 참여 동의 + 설정이 사진을 받음(labPhotos) + 참여자가 「사진도 보내기」를 따로 켬
-  function photoConsented() { return consented() && config().labPhotos === true && readState().photos === true; }
+  function photoConsented() { var s = readState(); return consented() && config().labPhotos === true && s.photos === true && s.photosV === String(config().consentVersion || ""); }
   function revokeToken(t) { try { if (t && root.google && root.google.accounts && root.google.accounts.oauth2) root.google.accounts.oauth2.revoke(t, function () {}); } catch (e) {} }
   function loadGsi() {
     if (root.google && root.google.accounts && root.google.accounts.oauth2) return Promise.resolve();
@@ -353,14 +353,16 @@
   }
   // ── 연구실로 보내기 (labUrl 이 있을 때만) — 참여자 Google 로그인 없이 연구실 수신 주소로 표를 보낸다. 세대 · 동의 관문은 api() 와 같다 ──
   // needConsent=false 는 「지우기 요청」용 — 동의를 거두는 쪽이므로 동의가 꺼져 있어도 보낼 수 있다(세대만 확인).
+  var photoFlight = [];   // 지금 가고 있는 사진 요청 — 사진 동의를 끄면 바로 끊는다
+  function abortPhotos() { photoFlight.splice(0).forEach(function (a) { try { a.abort(); } catch (e) {} }); }
   function labPost(body, my, needConsent) {
     var c = config();
     if (!c.lab) return Promise.reject(new Error("no_lab"));
     if (my !== epoch || (needConsent && !consented()) || (needConsent === "photo" && !photoConsented())) return Promise.reject(stopErr());
     var ac = typeof AbortController !== "undefined" ? new AbortController() : null;
     var opts = { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow" };
-    if (ac) { opts.signal = ac.signal; inflight.push(ac); }
-    var rm = function () { var i = inflight.indexOf(ac); if (i >= 0) inflight.splice(i, 1); };
+    if (ac) { opts.signal = ac.signal; inflight.push(ac); if (needConsent === "photo") photoFlight.push(ac); }
+    var rm = function () { var i = inflight.indexOf(ac); if (i >= 0) inflight.splice(i, 1); var j = photoFlight.indexOf(ac); if (j >= 0) photoFlight.splice(j, 1); };
     return (root.fetch)(c.labUrl, opts).then(function (r) { rm(); if (!r.ok) throw new Error("lab_" + r.status); return r.json(); }, function (e) { rm(); throw e; })
       .then(function (j) { if (!j || j.ok !== true) throw new Error("lab_" + String(j && j.error || "bad").slice(0, 20)); return j; });
   }
@@ -371,9 +373,11 @@
   // ── 사진 (labPhotos · 따로 동의한 경우만) ── 화면이 이미 320px 로 다시 그려 EXIF·위치를 지운 JPEG 만 받는다. 메모(글)는 보내지 않는다.
   var PHOTO_MAX = 300 * 1024, PID_ID = /^[a-z0-9]{6,24}$/;
   function b64(buf) { var b = new Uint8Array(buf), s = "", i; for (i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return root.btoa ? root.btoa(s) : Buffer.from(b).toString("base64"); }
-  function setPhotos(on) { var n = readState(); n.photos = on === true; if (!n.photos) n.photoPending = []; writeState(n); onChange(); }
+  // 사진 동의는 그때의 동의 문구 버전에 묶는다 — 문구가 바뀌면 다시 골라야 한다. 끄면 가고 있는 사진도 바로 끊는다. 저장이 안 되면 false
+  function setPhotos(on) { var n = readState(); n.photos = on === true; n.photosV = n.photos ? String(config().consentVersion || "") : null; if (!n.photos) { n.photoPending = []; abortPhotos(); } var ok = writeState(n); onChange(); return ok; }
   function pendingPhotos() { var a = readState().photoPending; return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string" && PID_ID.test(x); }) : []; }
   function markPending(id, add) {
+    if (add && !photoConsented()) add = false;   // 동의가 꺼진 뒤에는 다시 보낼 목록에 넣지 않는다
     var n = readState(), a = pendingPhotos().filter(function (x) { return x !== id; });
     if (add) a.push(id); n.photoPending = a.slice(-200); writeState(n);
   }
@@ -486,7 +490,7 @@
   }
   function turnOff(keepToken) {
     cancelAll();   // 예약 · 진행 중인 로그인·조회·업로드를 모두 무효로 하고 중단
-    var s = readState(); s.on = false; writeState(s);
+    abortPhotos(); var s = readState(); s.on = false; s.photos = false; s.photoPending = []; writeState(s);   // 참여를 끄면 사진 동의도 끝 — 다시 켜면 따로 다시 고른다
     if (!keepToken) { revokeToken(token); token = null; tokenExp = 0; }
     onChange();
   }
@@ -521,6 +525,7 @@
   if (root.addEventListener) root.addEventListener("storage", function (e) {
     if (e && e.key !== null && e.key !== STORE_KEY) return;
     if (!consented()) { cancelAll(); revokeToken(token); token = null; tokenExp = 0; onChange(); }
+    else { if (!photoConsented()) abortPhotos(); onChange(); }   // 다른 탭에서 사진 동의를 바꿔도 이 탭의 안내·전송이 따라간다
   });
   // 시작할 때: 동의한 상태에서 마지막으로 올린 뒤 기록이 바뀌었다면(앱을 닫아 예약이 사라졌거나 연결이 없던 때의 기록) 한 번 따라잡는다
   function init(opts) {

@@ -1758,13 +1758,14 @@ html.big body{zoom:1.18;}
     var m = st.media.filter(function(x){ return x.id === id; })[0]; if(!m){ if(R.dropPending) R.dropPending(id); return; }
     mTx("readonly", function(x){ return x.get(id); }).then(function(blob){ if(blob) return R.sendPhoto({id:id, t:m.t, code:m.code}, blob); if(R.dropPending) R.dropPending(id); }).catch(function(){});   // 사진 파일이 없어졌으면 대기 목록에서도 뺀다
   }
+  var phSoonT = 0; function phLabSoon(){ clearTimeout(phSoonT); phSoonT = setTimeout(phLabPending, 1500); }   // 첫 표 전송이 끝나거나 동의가 바뀐 뒤에도 기다리던 사진을 보낸다
   function phLabPending(){ var R = window.Research; if(!R || typeof R.pendingPhotos !== "function" || !R.photoConsented()) return; var have = {}; st.media.forEach(function(x){ if(x && x.id) have[x.id] = true; });
     var live = R.pendingPhotos().filter(function(id){ if(have[id]) return true; if(R.dropPending) R.dropPending(id); return false; });   // 지워진 사진을 먼저 걸러야 남은 사진이 앞 20개에 밀려 영영 안 가는 일이 없다
     live.slice(0, 20).forEach(phLab); }
-  if(window.Research) window.Research.init({getState:function(){ return st; }, onChange:renderResearch});
+  if(window.Research) window.Research.init({getState:function(){ return st; }, onChange:function(){ renderResearch(); phDesc(); phLabSoon(); }});
   $("rs_photo").onchange = function(){
     var R = window.Research; if(!R || typeof R.setPhotos !== "function") return;
-    R.setPhotos(this.checked); toast(this.checked ? "이제부터 찍는 사진도 연구실로 보내요" : "사진은 이제 보내지 않아요. 이미 보낸 사진은 「보낸 자료 지우기」로 지울 수 있어요");
+    if(R.setPhotos(this.checked) === false){ this.checked = !this.checked; renderResearch(); return toast("설정을 저장하지 못했어요. 저장 공간을 확인해 주세요"); } toast(this.checked ? "이제부터 찍는 사진도 연구실로 보내요" : "사진은 이제 보내지 않아요. 이미 보낸 사진은 「보낸 자료 지우기」로 지울 수 있어요");
     renderResearch();
   };
   phDesc(); phLabPending();
