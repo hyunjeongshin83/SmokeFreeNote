@@ -124,6 +124,27 @@ test("사진: 보내는 중에는 이미 대기 목록에 있어, 앱이 닫혀�
   assert.deepEqual(R.pendingPhotos(), ["eeeeee05"], "보내는 중");
   release(); assert.equal((await p).ok, true); assert.deepEqual(R.pendingPhotos(), [], "성공하면 뺀다");
 });
+test("사진: 「사진도 보내기」를 끄면 가고 있던 사진 요청도 바로 끊는다 (Codex·Sourcery)", async () => {
+  const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  let sig = null; globalThis.fetch = (u, o) => new Promise((res, rej) => { sig = o.signal; o.signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))); });
+  const p = R.sendPhoto({ id: "ffffff06", t: 1 }, jpeg());
+  for (let i = 0; i < 20 && !sig; i++) await new Promise(r => setTimeout(r, 5));
+  assert.ok(sig && !sig.aborted); R.setPhotos(false); assert.equal(sig.aborted, true);
+  assert.equal((await p).ok, false); assert.deepEqual(R.pendingPhotos(), [], "끈 뒤에는 다시 보낼 목록에도 넣지 않는다");
+});
+test("사진: 동의 문구 버전이 바뀌면 사진 동의는 다시 골라야 한다 · 참여를 끄면 사진 동의도 지운다 (Sourcery)", async () => {
+  const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
+  globalThis.SF_RESEARCH_CONFIG.consentVersion = "v1"; assert.equal(R.photoConsented(), true);
+  globalThis.SF_RESEARCH_CONFIG.consentVersion = "v2"; await R.enable(); assert.equal(R.photoConsented(), false, "참여는 새 문구로 동의했어도 옛 사진 동의는 이어지지 않음");
+  R.setPhotos(true); assert.equal(R.photoConsented(), true); globalThis.SF_RESEARCH_CONFIG.consentVersion = "v1"; await R.enable();
+  R.disable(); assert.equal(R.state().photos, false);
+});
+test("사진: 화면이 읽기 시작한 뒤 동의를 껐다 켜면 그 사진은 보내지 않는다 (Codex)", async () => {
+  const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  const since = R.photoGen(); R.setPhotos(false); R.setPhotos(true);
+  assert.equal((await R.sendPhoto({ id: "gggggg07", t: 1 }, jpeg(), since)).why, "stale");
+  assert.equal(reqs.filter(q => q.body && q.body.action === "photo").length, 0);
+});
 test("사진: 참여를 끄면 사진 동의도 효력이 없다", async () => {
   const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
   R.disable(); assert.equal(R.photoConsented(), false);

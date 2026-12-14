@@ -13,7 +13,7 @@
  *       의심스러운 요청은 버립니다. 필요하면 시트의 「_log」 탭으로 확인하세요. 주소가 새면 새로 배포해 주소를 바꾸세요.
  */
 var ALLOWED = ['participant', 'records', 'measures', 'daily', 'meds'];   // meds: 코드북 v2 (2026-11-11)   // codebook 은 시트에 넣지 않습니다(틀 파일에 있음)
-var PHOTO_MAX_B64 = 420000, PHOTO_ID_RE = /^[a-z0-9]{6,24}$/, PHOTO_HEAD = ['pid', 'photo_id', 'taken_at_ms', 'barcode', 'file_id', 'received_at'];
+var PHOTO_PER_PID = 300, PHOTO_MAX_B64 = 420000, PHOTO_ID_RE = /^[a-z0-9]{6,24}$/, PHOTO_HEAD = ['pid', 'photo_id', 'taken_at_ms', 'barcode', 'file_id', 'received_at'];
 var MAX_ROWS = 20000, MAX_COLS = 60, PID_RE = /^P-[0-9a-f]{8}$/, HEAD_RE = /^[a-z][a-z0-9_]{0,39}$/;
 
 function doPost(e) {
@@ -24,7 +24,7 @@ function doPost(e) {
     var b = JSON.parse(e.postData.contents);
     if (!b || !PID_RE.test(String(b.pid))) return out({ ok: false, error: 'bad_pid' });
     var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
-    if (b.action === 'delete') { ALLOWED.concat(['photos']).forEach(function (n) { dropPid(ss, n, b.pid); }); dropPhotos(b.pid); log(ss, 'delete', b.pid); return out({ ok: true }); }
+    if (b.action === 'delete') { if (!dropPhotos(ss, b.pid)) return out({ ok: false, error: 'photo_trash' }); ALLOWED.concat(['photos']).forEach(function (n) { dropPid(ss, n, b.pid); }); log(ss, 'delete', b.pid); return out({ ok: true }); }   // 사진 파일을 먼저 지우고, 다 지워졌을 때만 줄을 지운다
     if (b.action === 'photo') return out(putPhoto(ss, b));
     if (b.action !== 'put' || !b.sheets || typeof b.sheets !== 'object') return out({ ok: false, error: 'bad_action' });
     var done = [], todo = [];
@@ -72,21 +72,41 @@ function putPhoto(ss, b) {
   if (!PHOTO_ID_RE.test(String(b.id)) || typeof b.jpeg !== 'string' || b.jpeg.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(b.jpeg)) return { ok: false, error: 'bad_photo' };
   var bytes = Utilities.base64Decode(b.jpeg);
   if (bytes.length < 4 || (bytes[0] & 255) !== 0xFF || (bytes[1] & 255) !== 0xD8) return { ok: false, error: 'not_jpeg' };
-  var name = b.pid + '_' + b.id + '.jpg', old = folder.getFilesByName(name);
-  while (old.hasNext()) old.next().setTrashed(true);
-  var f = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
-  var code = typeof b.code === 'string' && /^[0-9A-Za-z-]{4,32}$/.test(b.code) ? "'" + b.code : '';
-  var t = typeof b.t === 'number' && isFinite(b.t) ? b.t : '';
+  if (hasApp1(bytes)) return { ok: false, error: 'has_exif' };   // 앱이 다시 그린 JPEG 에는 EXIF(APP1) 가 없다 — 어느 위치에 있든 거절
   var sh = ss.getSheetByName('photos') || ss.insertSheet('photos');
   if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, PHOTO_HEAD.length).setValues([PHOTO_HEAD]);
+  else if (sh.getRange(1, 1, 1, PHOTO_HEAD.length).getValues()[0].join('|') !== PHOTO_HEAD.join('|')) return { ok: false, error: 'photo_header_changed' };
   var vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues() : [];
+  if (vals.filter(function (r) { return String(r[0]) === b.pid && String(r[1]) !== b.id; }).length >= PHOTO_PER_PID) return { ok: false, error: 'photo_limit' };   // 한 번호당 장수 상한 (앱은 200장까지만 둔다)
+  var name = b.pid + '_' + b.id + '.jpg';
+  var f = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name)), old = folder.getFilesByName(name);   // 새 파일을 먼저 만들고, 그다음 옛 파일을 휴지통으로
+  while (old.hasNext()) { var o = old.next(); if (o.getId() !== f.getId()) o.setTrashed(true); }
+  var code = typeof b.code === 'string' && /^[0-9A-Za-z-]{4,32}$/.test(b.code) ? "'" + b.code : '';
+  var t = typeof b.t === 'number' && isFinite(b.t) ? b.t : '';
   for (var i = vals.length - 1; i >= 0; i--) if (String(vals[i][0]) === b.pid && String(vals[i][1]) === b.id) sh.deleteRow(i + 2);
   sh.appendRow([b.pid, b.id, t, code, f.getId(), new Date()]);
   log(ss, 'photo', b.pid + ' ' + b.id);
   return { ok: true };
 }
-function dropPhotos(pid) {
-  var folder = photoFolder(); if (!folder) return;
-  var it = folder.searchFiles("title contains '" + pid + "_'");
-  while (it.hasNext()) { var f = it.next(); if (f.getName().indexOf(pid + '_') === 0) f.setTrashed(true); }
+// 지울 때는 시트에 적어 둔 파일 id(폴더를 옮겨도 찾음)와, 사진 폴더 안에서 이 번호의 이름으로 찾는다. 하나라도 못 지우면 false
+// JPEG 머리 조각을 영상 자료(SOS) 앞까지 차례로 보며 APP1(EXIF·XMP) 이 있는지 본다
+function hasApp1(b) {
+  var i = 2;
+  while (i + 4 <= b.length) {
+    if ((b[i] & 255) !== 0xFF) return false;
+    while (i + 1 < b.length && (b[i + 1] & 255) === 0xFF) i++;   // 표식 앞에 FF 를 여러 번 채워도 된다(규격)
+    if (i + 4 > b.length) return false;
+    var m = b[i + 1] & 255; if (m === 0xDA || m === 0xD9) return false; if (m === 0xE1) return true;
+    if (m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+    i += 2 + (((b[i + 2] & 255) << 8) | (b[i + 3] & 255));
+  }
+  return false;
+}
+function dropPhotos(ss, pid) {
+  var ok = true, trash = function (f) { try { if (!f.isTrashed()) f.setTrashed(true); } catch (x) { ok = false; } };
+  var sh = ss.getSheetByName('photos');
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) { if (String(r[0]) === pid && r[4]) { try { trash(DriveApp.getFileById(String(r[4]))); } catch (x) { ok = false; log(ss, 'photo_trash_fail', pid + ' ' + String(r[4]).slice(0, 60)); } } });   // 못 여는 파일은 지웠다고 보지 않는다 — 줄을 남기고 실패로 답한다(연구실이 _log 를 보고 직접 정리)
+  var folder = photoFolder();   // 이름으로 찾는 것은 사진 폴더 안에서만 (Drive 의 다른 파일은 건드리지 않음)
+  if (folder) { try { var it = folder.searchFiles("title contains '" + pid + "_' and trashed = false"); while (it.hasNext()) { var f = it.next(); if (f.getName().indexOf(pid + '_') === 0 && /\.jpg$/.test(f.getName())) trash(f); } } catch (x) { ok = false; } }
+  return ok;
 }
