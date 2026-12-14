@@ -53,45 +53,56 @@ class MainActivity : ComponentActivity() {
        카메라로 찍은 사진은 앱 전용 캐시 폴더(cache/photos)에만 잠깐 두고, 웹 화면이 320px 썸네일로 다시 그려
        IndexedDB 에 넣습니다(원본·위치 정보는 남기지 않음 — docs/DESIGN.md 「사진·바코드로 남기기」). 서버로 보내지 않습니다. */
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private var cameraUri: Uri? = null
+    private var cameraFile: File? = null
     private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val cb = fileCallback; fileCallback = null
         val data = res.data
+        val cam = cameraFile; cameraFile = null
         val picked: Array<Uri>? = when {
             res.resultCode != RESULT_OK -> null
             data?.data != null -> arrayOf(data.data!!)
-            cameraUri != null && (File(cacheDir, "photos/camera.jpg").length() > 0L) -> arrayOf(cameraUri!!)
+            data?.clipData != null && data.clipData!!.itemCount > 0 -> arrayOf(data.clipData!!.getItemAt(0).uri)
+            cam != null && cam.length() > 0L -> arrayOf(FileProvider.getUriForFile(this, "$packageName.photos", cam))
             else -> null
         }
-        cameraUri = null
         if (picked == null) clearPhotoCache()   // 취소·실패면 원본을 남기지 않습니다
         cb?.onReceiveValue(picked)
     }
 
-    /* 카메라 원본(EXIF 포함)을 지웁니다 — 웹 화면이 다 읽었을 때(Native.clearPhotoCache) · 취소 · 앱 시작 · 종료 때 (#113 Codex) */
+    /* 카메라 원본(EXIF 포함)을 지웁니다 — 웹 화면이 다 읽었을 때(Native.clearPhotoCache) · 취소 · 앱을 새로 열 때 · 앱을 닫을 때 (#113 Codex) */
     private fun clearPhotoCache() {
         try { File(cacheDir, "photos").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
     }
 
+    /* 웹 화면이 요청한 종류대로 엽니다 — 사진(image/*)이면 갤러리 + 카메라, 백업 가져오기(.json)면 파일 고르기 (#113 리뷰).
+       선택기가 이미 열려 있으면 두 번째 요청은 받지 않습니다(결과가 엇갈리지 않게). */
     private fun openChooser(params: WebChromeClient.FileChooserParams): Boolean {
-        val gallery = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+        val types = params.acceptTypes.filter { it.isNotBlank() }
+        val image = types.isNotEmpty() && types.all { it.startsWith("image/") }
+        val pick = try { params.createIntent() } catch (_: Exception) {
+            Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*" }
         }
+        if (image) pick.type = "image/*"
         val extra = mutableListOf<Intent>()
-        try {
+        if (image) try {
             val dir = File(cacheDir, "photos").apply { mkdirs() }
-            val f = File(dir, "camera.jpg").apply { delete() }   // 한 장만 두고 매번 덮어씁니다
+            val f = File(dir, "camera-${System.currentTimeMillis()}.jpg")   // 찍을 때마다 새 이름 — 앞 사진을 덮지 않습니다
             val uri = FileProvider.getUriForFile(this, "$packageName.photos", f)
             val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                 putExtra(MediaStore.EXTRA_OUTPUT, uri)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            if (cam.resolveActivity(packageManager) != null) { cameraUri = uri; extra.add(cam) }
-        } catch (_: Exception) { cameraUri = null }
-        val chooser = Intent.createChooser(gallery, "사진 찍기·고르기").apply {
+            if (cam.resolveActivity(packageManager) != null) { cameraFile = f; extra.add(cam) }
+        } catch (_: Exception) { cameraFile = null }
+        val chooser = Intent.createChooser(pick, if (image) "사진 찍기·고르기" else "파일 고르기").apply {
             if (extra.isNotEmpty()) putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toTypedArray())
         }
-        return try { pickFile.launch(chooser); true } catch (_: Exception) { false }
+        return try { pickFile.launch(chooser); true } catch (_: Exception) { cameraFile = null; false }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        cameraFile?.let { outState.putString("cameraFile", it.absolutePath) }
     }
 
     private val askHealth = registerForActivityResult(
@@ -107,7 +118,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
-        clearPhotoCache()   // 지난번에 남은 카메라 원본이 있으면 지움
+        // 새로 열 때만 지난번에 남은 카메라 원본을 지웁니다. 다시 만들어지는 중이면(카메라가 열려 있던 사이) 찍던 사진을 지우지 않습니다
+        if (savedInstanceState == null) clearPhotoCache()
+        else savedInstanceState.getString("cameraFile")?.let { cameraFile = File(it) }
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -132,7 +145,7 @@ class MainActivity : ComponentActivity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                    fileCallback?.onReceiveValue(null)   // 앞서 열린 선택이 남아 있으면 비우고 새로 엽니다
+                    if (fileCallback != null) { callback.onReceiveValue(null); return true }   // 이미 열린 선택기가 있으면 두 번째는 받지 않음
                     fileCallback = callback
                     if (!openChooser(params)) { fileCallback = null; callback.onReceiveValue(null) }
                     return true
@@ -145,7 +158,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        clearPhotoCache()
+        if (isFinishing) clearPhotoCache()   // 앱을 닫을 때만 — 화면 회전 등으로 다시 만들어질 때는 남김
         if (this::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.stopLoading()

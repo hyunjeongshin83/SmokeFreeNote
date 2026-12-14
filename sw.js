@@ -18,7 +18,8 @@ self.addEventListener("fetch",e=>{
   // 화면이 부르는 코드(research.js · coach.js · iqos-ble.js): **네트워크 우선 + 매번 서버에 최신 여부 확인**, 오프라인일 때만 캐시 (캐시 우선이면 옛 코드가 새 화면과 섞임 —
   // 새 화면이 옛 coach.js 의 없는 함수를 불러 통계가 통째로 안 그려진 적이 있음, Codex #80 P1).
   if(/\/(research|coach|iqos-ble|today)\.js$/.test(u.pathname)){
-    e.respondWith(fetch(req,{cache:"no-cache"}).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{});return r;}).catch(()=>own(req)));
+    // 서버가 오류(404·500)로 답하면 그 응답을 캐시에 넣지 않고, 캐시에 있는 좋은 사본을 씁니다 (#113 리뷰)
+    e.respondWith(fetch(req,{cache:"no-cache"}).then(r=>{ if(!r.ok) return own(req).then(h=>h||r); const c=r.clone();caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{});return r;}).catch(()=>own(req)));
     return;
   }
   // 연구 설정(research-config.js)은 비상 차단 스위치(enabled:false)라 **캐시를 절대 대신 쓰지 않습니다.**

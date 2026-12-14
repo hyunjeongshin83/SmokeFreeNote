@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 이상 자동 백업·기기 옮기기: 사진(WebView IndexedDB · smokefree.media)은 빼고, 기록(localStorage)은 지금처럼 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="app_webview/Default/IndexedDB/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="app_webview/Default/IndexedDB/" />
+    </device-transfer>
+</data-extraction-rules>

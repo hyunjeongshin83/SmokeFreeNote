@@ -30,13 +30,13 @@
     // 「이번 주 퍼프·스틱」은 주간 합계를 옮겨 적는 칸이라 같은 날 여러 번 적으면 나중 값이 맞다 — 더하지 않는다 (#113 Codex)
     var puff = ms.filter(function (m) { return m.kind === "puffs" && isNum(m.v) && m.v >= 0; }).sort(function (a, b) { return b.t - a.t; })[0];
     if (puff) out.push({ id: "puffs", label: "이번 주 퍼프·스틱", value: puff.v + "", note: "오늘 마지막으로 적은 값" });
-    var use = ms.filter(function (m) { return m.kind === "use"; }).length;
+    var use = ms.filter(function (m) { return m.kind === "use" && m.v === 1; }).length;   // 가져온 파일의 깨진 값은 세지 않음
     if (use) out.push({ id: "use", label: "QR·NFC 사용", value: use + "회", note: "스티커로 적은 횟수" });
-    var co = ms.filter(function (m) { return m.kind === "co" && isNum(m.v); }).sort(function (a, b) { return b.t - a.t; })[0];
+    var co = ms.filter(function (m) { return m.kind === "co" && isNum(m.v) && m.v >= 0 && m.v < 100; }).sort(function (a, b) { return b.t - a.t; })[0];
     if (co) out.push({ id: "co", label: "날숨 CO", value: co.v + " ppm", note: "오늘 마지막으로 적은 값" });
     var h = ms.filter(function (m) { return m.kind === "health" && m.v && typeof m.v === "object"; }).sort(function (a, b) { return b.t - a.t; })[0];
     if (h) {
-      if (isNum(h.v.steps)) out.push({ id: "steps", label: "걸음", value: h.v.steps.toLocaleString("ko-KR"), note: "폰 건강 데이터 · 지난 24시간" });
+      if (isNum(h.v.steps) && h.v.steps >= 0) out.push({ id: "steps", label: "걸음", value: h.v.steps.toLocaleString("ko-KR"), note: "폰 건강 데이터 · 지난 24시간" });
       if (isNum(h.v.sleepMin) && h.v.sleepMin > 0) out.push({ id: "sleep", label: "수면", value: Math.round(h.v.sleepMin / 60 * 10) / 10 + "시간", note: "폰 건강 데이터 · 지난 24시간" });
     }
     var media = arr(st.media).filter(today).length;

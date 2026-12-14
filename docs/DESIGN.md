@@ -133,7 +133,7 @@
 ## 사진·바코드로 남기기 (2026-10-15 · 대표님 요청)
 - 기록 탭의 「사진·바코드로 남기기」: 사진을 찍거나 고르면 **사진 안의 촬영 시각(EXIF DateTimeOriginal)** 으로 기록 시각을 정한다. EXIF 가 없으면 파일 수정 시각을 쓰고 화면에 그렇게 말해 준다. 미래 시각·10년 넘은 시각은 믿지 않는다.
 - 바코드: 브라우저의 `BarcodeDetector` 가 있으면 사진에서 번호를 읽어 채우고(없으면 직접 입력), 번호 모양(숫자·영문·`-` 4~32자)만 저장한다. **제품 이름을 찾으러 외부로 나가지 않는다**(서버·외부 DB 조회 없음).
-- 사진 보관: 원본은 저장하지 않는다. 가로세로 320px 이하 JPEG 로 다시 그려(EXIF·위치 정보가 모두 빠진다) IndexedDB(`smokefree.media`)에만 둔다. localStorage·내보내기 파일·CSV 에는 사진이 들어가지 않고, 기록 정보(`st.media`: id·시각·바코드·메모)만 남는다. 최대 200건.
+- 사진 보관: 원본은 저장하지 않는다. 가로세로 320px 이하 JPEG 로 다시 그려(EXIF·위치 정보가 모두 빠진다) IndexedDB(`smokefree.media`)에만 둔다. localStorage·내보내기 파일·CSV 에는 사진이 들어가지 않고, 기록 정보(`st.media`: id·시각·바코드·메모)만 남는다. 최대 200건. 안드로이드 앱에서는 이 IndexedDB 를 폰 자동 백업·기기 옮기기에서 뺀다(`res/xml/backup_rules.xml` · `data_extraction_rules.xml`) — 기록(localStorage)은 지금처럼 백업될 수 있다.
 - 전자담배 기기에서 자동 기록: 기기 제조사 앱만 읽을 수 있어 앱이 직접 받을 수 없다(도움 탭 「기기 연결」 안내와 같음). QR 스티커·사진 기록이 현재의 대안이다.
 - 안드로이드 셸: 2026-12 부터 `<input type=file>` 을 셸의 선택기(갤러리 + 카메라)로 연다(`MainActivity.openChooser`). 카메라 사진은 앱 캐시 `cache/photos/camera.jpg` 한 장으로만 받고, 웹 화면이 메모리로 읽은 직후·취소·앱 시작·종료 때 지운다(`Native.clearPhotoCache`). 선택기가 없는 옛 셸(`Native.canPickPhoto` 없음)에서만 단추를 숨기고 안내한다.
 
