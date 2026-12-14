@@ -92,7 +92,7 @@ function putPhoto(ss, b) {
 function dropPhotos(ss, pid) {
   var ok = true, trash = function (f) { try { if (!f.isTrashed()) f.setTrashed(true); } catch (x) { ok = false; } };
   var sh = ss.getSheetByName('photos');
-  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) { if (String(r[0]) === pid && r[4]) { try { trash(DriveApp.getFileById(String(r[4]))); } catch (x) {} } });   // 이미 없는 파일은 지운 것과 같다
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) { if (String(r[0]) === pid && r[4]) { try { trash(DriveApp.getFileById(String(r[4]))); } catch (x) { ok = false; log(ss, 'photo_trash_fail', pid + ' ' + String(r[4]).slice(0, 60)); } } });   // 못 여는 파일은 지웠다고 보지 않는다 — 줄을 남기고 실패로 답한다(연구실이 _log 를 보고 직접 정리)
   try { var it = DriveApp.searchFiles("title contains '" + pid + "_' and trashed = false"); while (it.hasNext()) { var f = it.next(); if (f.getName().indexOf(pid + '_') === 0 && /\.jpg$/.test(f.getName())) trash(f); } } catch (x) { ok = false; }
   return ok;
 }
