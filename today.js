@@ -27,8 +27,9 @@
       out.push({ id: "logs", label: "기록", value: logs.length + "번", note: "넘김 " + held + " · 피움 " + slip });
     }
     var ms = arr(st.measures).filter(today);
-    var puffs = ms.filter(function (m) { return m.kind === "puffs" && isNum(m.v) && m.v >= 0; });
-    if (puffs.length) out.push({ id: "puffs", label: "퍼프·스틱", value: puffs.reduce(function (s, m) { return s + m.v; }, 0) + "", note: "적은 값 " + puffs.length + "건 합" });
+    // 「이번 주 퍼프·스틱」은 주간 합계를 옮겨 적는 칸이라 같은 날 여러 번 적으면 나중 값이 맞다 — 더하지 않는다 (#113 Codex)
+    var puff = ms.filter(function (m) { return m.kind === "puffs" && isNum(m.v) && m.v >= 0; }).sort(function (a, b) { return b.t - a.t; })[0];
+    if (puff) out.push({ id: "puffs", label: "이번 주 퍼프·스틱", value: puff.v + "", note: "오늘 마지막으로 적은 값" });
     var use = ms.filter(function (m) { return m.kind === "use"; }).length;
     if (use) out.push({ id: "use", label: "QR·NFC 사용", value: use + "회", note: "스티커로 적은 횟수" });
     var co = ms.filter(function (m) { return m.kind === "co" && isNum(m.v); }).sort(function (a, b) { return b.t - a.t; })[0];

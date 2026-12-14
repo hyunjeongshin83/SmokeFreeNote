@@ -39,6 +39,7 @@ import java.io.File
  *                      window.onNativeHealth(json) 으로 돌려줌
  *   readHealth()       이미 권한이 있으면 읽어서 같은 콜백으로
  *   canPickPhoto()     이 셸이 <input type=file> 사진 선택기(카메라·갤러리)를 띄울 수 있는지 (2026-12 추가)
+ *   clearPhotoCache()  카메라 원본(cache/photos)을 지움 — 웹 화면이 사진을 메모리로 읽은 직후 부름
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -63,7 +64,13 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         cameraUri = null
+        if (picked == null) clearPhotoCache()   // 취소·실패면 원본을 남기지 않습니다
         cb?.onReceiveValue(picked)
+    }
+
+    /* 카메라 원본(EXIF 포함)을 지웁니다 — 웹 화면이 다 읽었을 때(Native.clearPhotoCache) · 취소 · 앱 시작 · 종료 때 (#113 Codex) */
+    private fun clearPhotoCache() {
+        try { File(cacheDir, "photos").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
     }
 
     private fun openChooser(params: WebChromeClient.FileChooserParams): Boolean {
@@ -100,6 +107,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
+        clearPhotoCache()   // 지난번에 남은 카메라 원본이 있으면 지움
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -137,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        clearPhotoCache()
         if (this::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.stopLoading()
@@ -161,6 +170,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun platform(): String = "android"
         @JavascriptInterface fun healthAvailable(): Boolean = health.isAvailable()
         @JavascriptInterface fun canPickPhoto(): Boolean = true
+        @JavascriptInterface fun clearPhotoCache() { this@MainActivity.clearPhotoCache() }
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {

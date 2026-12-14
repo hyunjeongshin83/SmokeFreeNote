@@ -23,7 +23,7 @@ test("오늘 한눈에: 기록·퍼프·사용·CO·걸음·수면·사진을 �
   const r = Object.fromEntries(T.summary(st, now).map(x => [x.id, x]));
   assert.equal(r.logs.value, "2번", "from 이 붙은 것(5분 버티기 덧기록)·미래 시각은 세지 않음");
   assert.equal(r.logs.note, "넘김 1 · 피움 1");
-  assert.equal(r.puffs.value, "15");
+  assert.equal(r.puffs.value, "3", "주간 합계 칸이라 더하지 않고 오늘 마지막 값");
   assert.equal(r.use.value, "2회");
   assert.equal(r.co.value, "4 ppm", "가장 나중 값");
   assert.equal(r.steps.value, (4321).toLocaleString("ko-KR"));
