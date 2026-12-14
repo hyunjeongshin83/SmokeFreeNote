@@ -50,3 +50,10 @@ test("건강검진 QR: 앱이 스크립트를 싣고 서비스워커·안드로�
   assert.match(fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8"), /"healthqr\.js"/);
   assert.match(fs.readFileSync(new URL("../tools/build-packaged-app.py", import.meta.url), "utf8"), /healthqr\.js/);
 });
+
+test("건강검진 QR: 건강 탭을 열 때·백업을 불러온 뒤에도 검진 값 목록을 다시 그린다 (Codex #119)", async () => {
+  const fs = await import("node:fs");
+  const app = fs.readFileSync(new URL("../SmokeFree_app.html", import.meta.url), "utf8");
+  assert.match(app, /if\(v==="health"\)\{ renderTimeline\(\); renderHq\(\); \}/);
+  assert.match(app, /renderQrList\(\); renderHq\(\); toast\("기록 "/);
+});
