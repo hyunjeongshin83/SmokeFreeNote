@@ -41,10 +41,18 @@ test("에뮬레이터: 연결이 끊기면 링크 꺼짐·읽기 멈춤", async 
   const emu = F.create({ counter: 10 });
   const links = [];
   const p = I.create({ bluetooth: emu.bluetooth, intervalMs: 10, onLink: (l) => links.push(l) });
-  await p.connect(); await wait(30); emu.drop(); const n = emu.state().polls; await wait(50);
-  assert.equal(p.isConnected(), false); assert.deepEqual(links, [true, false]); assert.equal(emu.state().polls, n, "끊긴 뒤에는 묻지 않음");
+  await p.connect(); await wait(30); emu.drop(); const n = emu.state().attempts; await wait(50);
+  assert.equal(p.isConnected(), false); assert.deepEqual(links, [true, false]); assert.equal(emu.state().attempts, n, "끊긴 뒤에는 묻지도 않음 (실패한 시도까지 셈)");
 });
 test("에뮬레이터: 기기 고르기 취소", async () => {
   const emu = F.create(); emu.refuse();
   await assert.rejects(I.create({ bluetooth: emu.bluetooth }).connect(), /cancelled/);
+});
+test("에뮬레이터: 끊겼다 다시 붙으면 끊기 전 응답은 버린다", async () => {
+  const emu = F.create({ counter: 10, latencyMs: 30 }), got = [];
+  const p = I.create({ bluetooth: emu.bluetooth, intervalMs: 1000, onCount: (c, d) => got.push([c, d]) });
+  await p.connect(); emu.drop(); emu.puff(5);              // 첫 응답(10)이 오기 전에 끊김
+  const q = I.create({ bluetooth: emu.bluetooth, intervalMs: 1000, onCount: (c, d) => got.push([c, d]) });
+  await q.connect(); await wait(80); q.disconnect();
+  assert.deepEqual(got, [[15, null]], "옛 연결의 10 은 새 연결로 오지 않음");
 });

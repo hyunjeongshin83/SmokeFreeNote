@@ -76,17 +76,19 @@ select,input{width:100%;min-height:44px;font-family:inherit;font-size:1rem;paddi
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
-  var emu = FakeIqos.create({ counter: 1200, days: 30 }), sum = 0, p = null;
+  var emu = FakeIqos.create({ counter: 1200, days: 30 }), sum = 0, p = null, busy = false;
   function show(){ $("ctr").textContent = emu.state().counter; $("sum").textContent = sum; }
   function log(t){ var li = document.createElement("li"); li.textContent = new Date().toLocaleTimeString("ko-KR") + " " + t; var ul = $("log"); ul.insertBefore(li, ul.firstChild); while(ul.children.length > 30) ul.removeChild(ul.lastChild); }
   function link(on){ $("chip").textContent = on ? "연결됨" : "연결 안 됨"; $("chip").className = "chip" + (on ? "" : " off"); $("b_conn").textContent = on ? "연결 끊기" : "연결 (앱 코드로)"; }
   $("b_conn").onclick = function(){
     if(p && p.isConnected()){ p.disconnect(); return; }
+    if(busy) return;   // 연결 중에 또 누르면 두 번째 연결을 만들지 않는다 (#114 리뷰)
+    busy = true; $("b_conn").disabled = true;
     p = IqosBle.create({ bluetooth: emu.bluetooth, intervalMs: 1000,
       onCount: function(c, d){ if(d){ sum += d; log("누적 " + c + " · +" + d); } else log("누적 " + c + " (기준값 또는 버린 값)"); show(); },
       onLink: function(on){ link(on); log(on ? "연결됨" : "끊김"); },
       onError: function(e){ log("오류: " + (e && e.message)); } });
-    p.connect().catch(function(e){ log("연결 못 함: " + (e && e.message)); });
+    p.connect().catch(function(e){ log("연결 못 함: " + (e && e.message)); }).then(function(){ busy = false; $("b_conn").disabled = false; });
   };
   $("b_puff").onclick = function(){ emu.puff(1); show(); };
   $("b_puff10").onclick = function(){ emu.puff(10); show(); };
