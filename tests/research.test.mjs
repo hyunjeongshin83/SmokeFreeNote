@@ -282,12 +282,12 @@ test("지우려는 파일이 이미 없으면(404) 지운 것으로 본다", asy
 
 // ── 서비스워커: 연구 코드·설정은 네트워크 우선 (Codex 4차 P1 — 캐시된 옛 research.js 가 새 화면과 섞임 · 설정이 늦게 퍼짐) ──
 import { readFileSync } from "node:fs";
-function loadSw({ cached = {}, netFail = false } = {}) {
+function loadSw({ cached = {}, netFail = false, status = 200 } = {}) {
   const handlers = {}, fetched = [];
   const self_ = { location: { origin: "https://app.test" }, addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting() {}, clients: { claim() {} } };
   const caches_ = { open: async () => ({ match: async req => (cached[typeof req === "string" ? req : new URL(req.url).pathname] ? { from: "cache" } : undefined), put: async () => {}, addAll: async () => {}, add: async () => {} }),
     keys: async () => [], delete: async () => true };
-  const fetch_ = async (req, init) => { fetched.push({ url: typeof req === "string" ? req : req.url, init }); if (netFail) throw new Error("offline"); return { from: "network", ok: true, clone() { return this; } }; };
+  const fetch_ = async (req, init) => { fetched.push({ url: typeof req === "string" ? req : req.url, init }); if (netFail) throw new Error("offline"); return { from: "network", ok: status < 400, status, clone() { return this; } }; };
   new Function("self", "caches", "fetch", "clients", readFileSync(new URL("../sw.js", import.meta.url), "utf8"))(self_, caches_, fetch_, self_.clients);
   const run = async (path, extra = {}) => { let p; handlers.fetch({ request: { method: "GET", url: "https://app.test" + path, mode: "no-cors", ...extra }, respondWith: x => { p = x; } }); return { res: p ? await p : null, handled: !!p }; };
   return { run, fetched, src: readFileSync(new URL("../sw.js", import.meta.url), "utf8") };
@@ -329,10 +329,10 @@ test("서비스워커: coach.js · iqos-ble.js 도 네트워크 우선 — 옛 �
   assert.equal((await off.run("/coach.js")).res.from, "cache");           // 오프라인이면 캐시로 열린다
 });
 
-test("서비스워커: 다른 정적 자산은 그대로 캐시 우선이고, 캐시 이름이 v30 로 올랐다", async () => {
+test("서비스워커: 다른 정적 자산은 그대로 캐시 우선이고, 캐시 이름이 v31 로 올랐다", async () => {
   const sw = loadSw({ cached: { "/vendor/qrcodejs-1.0.0.min.js": 1 } });
   const { res } = await sw.run("/vendor/qrcodejs-1.0.0.min.js"); assert.equal(res.from, "cache"); assert.equal(sw.fetched.length, 0, "캐시에 있으면 네트워크를 부르지 않음");
-  assert.match(sw.src, /const CACHE="smokefree-v30"/);
+  assert.match(sw.src, /const CACHE="smokefree-v31"/);
 });
 
 // ── 금주노트 연구 저장(#22)에서 Codex 가 지적해 고친 것들을 같은 코드인 이쪽에도 ───────────────────────────
@@ -453,4 +453,11 @@ test("participant · meds: 소수 이력값과 Date 범위 밖 시각은 넣지 
   const p = R.buildParticipant({ smokeYears: 2.5, priorTries: 1.5 }, "P-00000001", 0);
   assert.equal(p[1][p[0].indexOf("smoking_years")], ""); assert.equal(p[1][p[0].indexOf("prior_quit_attempts")], "");
   assert.equal(R.buildMeds({ medlog: [{ id: "x", t: 9e15, type: "patch" }] }, "P-00000001").length, 1);
+});
+
+test("서비스워커: 화면 코드(today.js 등)가 서버 오류로 오면 캐시의 좋은 사본을 쓴다 (#113 리뷰)", async () => {
+  const sw = loadSw({ cached: { "/today.js": 1 }, status: 500 });
+  assert.equal((await sw.run("/today.js")).res.from, "cache");
+  const none = loadSw({ status: 404 });
+  assert.equal((await none.run("/today.js")).res.status, 404, "캐시에도 없으면 서버 응답 그대로");
 });

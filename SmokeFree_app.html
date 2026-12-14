@@ -339,6 +339,11 @@ html.big body{zoom:1.18;}
       <div class="sect">오늘 할 일</div>
       <div class="todo" id="td_row"><span class="ck" id="td_ck" aria-hidden="true">○</span><div style="flex:1;min-width:0"><b id="td_t">오늘 기록 남기기</b><div class="sub" id="td_d" style="margin-top:2px">15초면 돼요</div></div><button type="button" class="btn ghost sm" id="td_go">기록하기</button></div>
     </div>
+    <div class="card" id="mn_today" style="display:none">
+      <div class="sect">오늘 한눈에</div>
+      <ul class="dev" id="tdy_list" style="margin-top:4px"></ul>
+      <p class="disc" style="text-align:left">오늘 이 기기에 모인 기록·측정값을 숫자로만 모았어요. 진단이나 판정이 아니에요.</p>
+    </div>
     <div class="card" id="mn_coach" style="display:none">
       <div class="sect" id="mc_t"></div>
       <p class="sub" id="mc_d" style="margin-top:6px"></p>
@@ -431,7 +436,7 @@ html.big body{zoom:1.18;}
         <div class="fld"><label for="ph_note">무엇인가요 <span style="font-weight:500">(선택)</span></label><input id="ph_note" maxlength="40" placeholder="예: 식후 커피 · 담배 한 갑"></div>
         <div class="row2"><button class="btn ghost" id="ph_cancel">취소</button><button class="btn" id="ph_save">저장</button></div>
       </div>
-      <p class="disc" id="ph_native" style="display:none;text-align:left">안드로이드 앱에서는 사진 선택기가 아직 없어 이 기능을 웹(브라우저)에서만 쓸 수 있어요.</p>
+      <p class="disc" id="ph_native" style="display:none;text-align:left">이 앱 버전에는 사진 선택기가 없어요. 앱을 새 버전으로 바꾸거나 웹(브라우저)에서 써 주세요.</p>
       <ul class="ph-list" id="ph_list"></ul>
       <button class="btn ghost" id="ph_more" type="button" style="display:none;margin-top:8px">더 보기</button>
     </div>
@@ -570,6 +575,9 @@ html.big body{zoom:1.18;}
     <div class="card">
       <div class="sect">기기 연결 — 무엇이 되고 안 되나</div>
       <p class="sub" id="d_ble"></p>
+      <div class="sub" style="margin-top:8px;font-weight:800;color:var(--ink)">이 폰에서 자동으로 되는 것</div>
+      <ul class="dev" id="d_caps" style="margin-top:4px"></ul>
+      <div class="sub" style="margin-top:12px;font-weight:800;color:var(--ink)">기기별 안내</div>
       <ul class="dev" style="margin-top:8px">
         <li><span class="st md">손으로</span><div>궐련형·액상 전자담배 앱의 주간 사용량<small>아이코스 · 릴 · JUUL2 앱은 블루투스로 퍼프 수를 세지만, 다른 앱에 내주는 통로가 없어요. 기록 탭에 옮겨 적으세요.</small></div></li>
         <li><span class="st md">손으로</span><div>날숨 일산화탄소(CO)<small>보건소 금연클리닉의 측정기 값을 기록 탭에 적으세요. 개인용 블루투스 CO 측정기도 제조사 앱에서만 읽혀요.</small></div></li>
@@ -673,6 +681,7 @@ html.big body{zoom:1.18;}
 <script src="research.js"></script>
 <script src="iqos-ble.js"></script>
 <script src="coach.js"></script>
+<script src="today.js"></script>
 <script>
 (function(){
   var KEY = "smokefree.v1";
@@ -1179,6 +1188,19 @@ html.big body{zoom:1.18;}
         var g2 = $("mc_go2"); g2.style.display = pk.go2 ? "" : "none"; $("mc_row").style.gridTemplateColumns = pk.go2 ? "" : "1fr"; if(pk.go2){ g2.textContent = pk.go2Text; g2.dataset.go = pk.go2; }
       }
     }
+    // 오늘 한눈에 — 오늘 모인 기록·측정값을 숫자로만 (today.js · 인식형 1단계). 없으면 숨김
+    var tl = [], tc = $("mn_today");
+    try{ if(window.Today && typeof window.Today.summary === "function") tl = window.Today.summary(st, Date.now()); }catch(e){ tl = []; }
+    if(tc){
+      tc.style.display = tl.length ? "" : "none";
+      var tu = $("tdy_list"); tu.textContent = "";
+      tl.forEach(function(x){
+        var li = document.createElement("li"), d = document.createElement("div"), sm = document.createElement("small"), b = document.createElement("b");
+        d.style.flex = "1"; d.style.minWidth = "0"; d.textContent = x.label; sm.textContent = x.note; d.appendChild(sm);
+        b.textContent = x.value; b.style.whiteSpace = "nowrap"; b.style.color = "var(--g6)";
+        li.appendChild(d); li.appendChild(b); tu.appendChild(li);
+      });
+    }
     $("td_row").classList.toggle("done", done); $("td_ck").textContent = done ? "✓" : "○";
     $("td_t").textContent = done ? "오늘 기록을 남겼어요" : "오늘 기록 남기기";
     $("td_d").textContent = done ? "더 있으면 한 번 더 남겨도 돼요" : "15초면 돼요";
@@ -1234,7 +1256,8 @@ html.big body{zoom:1.18;}
     return null;
   }
   var phCur = null;   // 고른 사진 {t, src, blob}
-  function phReset(){ phTok++; phCur = null; $("ph_form").style.display = "none"; $("ph_file").value = ""; $("ph_code").value = ""; $("ph_note").value = ""; if($("ph_prev").src.indexOf("blob:") === 0) URL.revokeObjectURL($("ph_prev").src); $("ph_prev").removeAttribute("src"); }
+  function phNativeClean(){ try{ if(window.Native && typeof window.Native.clearPhotoCache === "function") window.Native.clearPhotoCache(); }catch(e){} }   // 안드로이드 셸: cache/photos 의 카메라 원본 지우기
+  function phReset(){ phNativeClean(); phTok++; phCur = null; $("ph_form").style.display = "none"; $("ph_file").value = ""; $("ph_code").value = ""; $("ph_note").value = ""; if($("ph_prev").src.indexOf("blob:") === 0) URL.revokeObjectURL($("ph_prev").src); $("ph_prev").removeAttribute("src"); }
   function fmtT(t){ var d = new Date(t); return (d.getMonth()+1)+"/"+d.getDate()+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
   $("ph_btn").onclick = function(){ $("ph_file").click(); };
   $("ph_cancel").onclick = phReset;
@@ -1259,15 +1282,16 @@ html.big body{zoom:1.18;}
   }
   $("ph_file").onchange = function(){
     var f = $("ph_file").files[0]; phTok++; var tok = phTok; phCur = null; $("ph_form").style.display = "none";   // 새로 고르면 이전 사진·진행 중인 읽기는 버린다
-    if(!f) return;
-    if(f.size > 30*1024*1024){ $("ph_file").value = ""; return toast("사진이 너무 커요 (30MB까지)"); }
+    if(!f){ phNativeClean(); return; }
+    if(f.size > 30*1024*1024){ $("ph_file").value = ""; phNativeClean(); return toast("사진이 너무 커요 (30MB까지)"); }
     f.arrayBuffer().then(function(buf){
+      phNativeClean();   // 원본을 메모리로 읽었으니 앱 셸 캐시의 카메라 원본(EXIF 포함)은 바로 지운다 — 아래는 buf 로만 그린다 (#113 Codex)
       if(tok !== phTok) return;
       var dm = imgDims(buf); if(!dm){ $("ph_file").value = ""; return toast("JPEG·PNG·WebP 사진만 올릴 수 있어요"); }   // 크기를 미리 알 수 없는 형식(GIF·AVIF 등)은 펼치다 멈출 수 있어 받지 않는다
       if(dm.w * dm.h > 48e6){ $("ph_file").value = ""; return toast("사진 해상도가 너무 커요"); }
       var ex = exifTime(buf), ok = plausible(ex), mt = plausible(f.lastModified);
       var t = ok ? ex : (mt ? f.lastModified : Date.now()), src = ok ? "사진에 찍힌 촬영 시각" : (mt ? "파일 수정 시각 (촬영 시각이 없어서)" : "지금 시각 (사진에 믿을 만한 시각이 없어서)");
-      return createImageBitmap(f).then(function(bmp){
+      return createImageBitmap(new Blob([buf], {type: f.type || "image/jpeg"})).then(function(bmp){
         var k = Math.min(1, 320 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
         c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
@@ -1340,7 +1364,7 @@ html.big body{zoom:1.18;}
       });
     }).catch(function(){});
   })();
-  if(window.Native){ $("ph_btn").style.display = "none"; $("ph_native").style.display = ""; }   // 앱 셸 WebView 에는 사진 선택기가 아직 없다
+  if(window.Native && !(typeof window.Native.canPickPhoto === "function" && window.Native.canPickPhoto())){ $("ph_btn").style.display = "none"; $("ph_native").style.display = ""; }   // 사진 선택기가 없는 옛 앱 셸만 숨긴다 (2026-12 셸부터 카메라·갤러리 선택기가 있음)
   $("m_save").onclick = function(){
     var co = $("m_co").value, pf = $("m_puff").value, n = 0;
     if(co!=="" && +co>=0){ st.measures.unshift({t:Date.now(), kind:"co", v:+co}); n++; }
@@ -1531,6 +1555,24 @@ html.big body{zoom:1.18;}
   function renderDevices(){
     $("d_ble").textContent = ("bluetooth" in navigator) ? "이 폰은 블루투스 연결(Web Bluetooth)을 지원해요. 그래도 전자담배·CO 측정기는 제조사 앱만 읽을 수 있어 아래처럼 손으로 옮겨 적어요." : "이 브라우저는 블루투스 연결을 지원하지 않아요 (아이폰 Safari 등). 아래처럼 손으로 옮겨 적으면 돼요.";
     $("p_big").checked = !!st.big;
+    // 이 폰에서 자동으로 되는 것 (today.js caps) — 지원 여부만 보고 기기를 찾지는 않는다
+    var N = window.Native, cu = $("d_caps"), rows = [];
+    var env = {
+      native: !!N,
+      health: !!(N && typeof N.healthAvailable === "function" && (function(){ try{ return N.healthAvailable(); }catch(e){ return false; } })()),
+      photo: N ? !!(typeof N.canPickPhoto === "function" && N.canPickPhoto()) : true,
+      barcode: "BarcodeDetector" in window,
+      bluetooth: !N && ("bluetooth" in navigator),
+      iqos: !!window.IqosBle
+    };
+    try{ if(window.Today && typeof window.Today.caps === "function") rows = window.Today.caps(env); }catch(e){ rows = []; }
+    cu.textContent = "";
+    rows.forEach(function(r){
+      var li = document.createElement("li"), s1 = document.createElement("span"), d = document.createElement("div"), sm = document.createElement("small");
+      s1.className = "st " + (r.ok ? "ok" : "no"); s1.textContent = r.ok ? "됨" : "안 됨";
+      d.textContent = r.label; sm.textContent = r.note; d.appendChild(sm);
+      li.appendChild(s1); li.appendChild(d); cu.appendChild(li);
+    });
   }
   $("p_big").onchange = function(){ st.big = $("p_big").checked; document.documentElement.classList.toggle("big", st.big); save(); };
   // QR · NFC 스티커 — 주소 ?use=<기기id> 로 열리면 사용 1회를 측정값 kind "use" 로 이 기기에만 남김 (docs/DESIGN.md 5절)

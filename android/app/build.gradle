@@ -33,6 +33,8 @@ dependencies {
     /* WebViewAssetLoader — assets 를 https://appassets.androidplatform.net 으로 띄웁니다.
        file:// 로 띄우면 서비스워커·알림 API 가 안 돌아 웹앱과 갈라집니다 (MediNote #20 의 교훈). */
     implementation 'androidx.webkit:webkit:1.12.1'
+    /* FileProvider — 사진 선택기에서 카메라로 찍은 사진을 앱 캐시로 받습니다 */
+    implementation 'androidx.core:core-ktx:1.13.1'
     /* Health Connect — 걸음·심박·수면 읽기. 판본은 MediNote 가 Actions 에서 받아진 것을 확인한 것과 같습니다. */
     implementation 'androidx.health.connect:connect-client:1.1.0-alpha07'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'

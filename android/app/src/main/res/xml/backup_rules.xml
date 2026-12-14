@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 이하 자동 백업: 사진(WebView IndexedDB · smokefree.media)과 카메라 캐시는 빼고, 기록(localStorage)은 지금처럼 백업될 수 있음 -->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/Default/IndexedDB/" />
+</full-backup-content>

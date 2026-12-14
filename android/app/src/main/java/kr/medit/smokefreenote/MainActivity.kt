@@ -4,18 +4,24 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 
 /**
  * 금연노트 — Android 셸 (VaccineNote-Park#58 · VN-58-3, 대표님 2026-09-25 결정)
@@ -32,6 +38,8 @@ import org.json.JSONObject
  *   requestHealth()    걸음·심박·수면 읽기 권한을 OS 화면으로 묻고, 허락되면 바로 읽어
  *                      window.onNativeHealth(json) 으로 돌려줌
  *   readHealth()       이미 권한이 있으면 읽어서 같은 콜백으로
+ *   canPickPhoto()     이 셸이 <input type=file> 사진 선택기(카메라·갤러리)를 띄울 수 있는지 (2026-12 추가)
+ *   clearPhotoCache()  카메라 원본(cache/photos)을 지움 — 웹 화면이 사진을 메모리로 읽은 직후 부름
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -40,6 +48,62 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
     private lateinit var health: HealthConnectManager
+
+    /* 사진 선택기 — 기록 탭 「사진·바코드로 남기기」의 <input type=file> 를 이 셸에서도 열어 줍니다.
+       카메라로 찍은 사진은 앱 전용 캐시 폴더(cache/photos)에만 잠깐 두고, 웹 화면이 320px 썸네일로 다시 그려
+       IndexedDB 에 넣습니다(원본·위치 정보는 남기지 않음 — docs/DESIGN.md 「사진·바코드로 남기기」). 서버로 보내지 않습니다. */
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraFile: File? = null
+    private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = fileCallback; fileCallback = null
+        val data = res.data
+        val cam = cameraFile; cameraFile = null
+        val picked: Array<Uri>? = when {
+            res.resultCode != RESULT_OK -> null
+            data?.data != null -> arrayOf(data.data!!)
+            data?.clipData != null && data.clipData!!.itemCount > 0 -> arrayOf(data.clipData!!.getItemAt(0).uri)
+            cam != null && cam.length() > 0L -> arrayOf(FileProvider.getUriForFile(this, "$packageName.photos", cam))
+            else -> null
+        }
+        if (picked == null) clearPhotoCache()   // 취소·실패면 원본을 남기지 않습니다
+        cb?.onReceiveValue(picked)
+    }
+
+    /* 카메라 원본(EXIF 포함)을 지웁니다 — 웹 화면이 다 읽었을 때(Native.clearPhotoCache) · 취소 · 앱을 새로 열 때 · 앱을 닫을 때 (#113 Codex) */
+    private fun clearPhotoCache() {
+        try { File(cacheDir, "photos").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
+    }
+
+    /* 웹 화면이 요청한 종류대로 엽니다 — 사진(image 종류)이면 갤러리 + 카메라, 백업 가져오기(.json)면 파일 고르기 (#113 리뷰).
+       선택기가 이미 열려 있으면 두 번째 요청은 받지 않습니다(결과가 엇갈리지 않게). */
+    private fun openChooser(params: WebChromeClient.FileChooserParams): Boolean {
+        val types = params.acceptTypes.filter { it.isNotBlank() }
+        val image = types.isNotEmpty() && types.all { it.startsWith("image/") }
+        val pick = try { params.createIntent() } catch (_: Exception) {
+            Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*" }
+        }
+        if (image) pick.type = "image/*"
+        val extra = mutableListOf<Intent>()
+        if (image) try {
+            val dir = File(cacheDir, "photos").apply { mkdirs() }
+            val f = File(dir, "camera-${System.currentTimeMillis()}.jpg")   // 찍을 때마다 새 이름 — 앞 사진을 덮지 않습니다
+            val uri = FileProvider.getUriForFile(this, "$packageName.photos", f)
+            val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (cam.resolveActivity(packageManager) != null) { cameraFile = f; extra.add(cam) }
+        } catch (_: Exception) { cameraFile = null }
+        val chooser = Intent.createChooser(pick, if (image) "사진 찍기·고르기" else "파일 고르기").apply {
+            if (extra.isNotEmpty()) putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toTypedArray())
+        }
+        return try { pickFile.launch(chooser); true } catch (_: Exception) { cameraFile = null; false }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        cameraFile?.let { outState.putString("cameraFile", it.absolutePath) }
+    }
 
     private val askHealth = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
@@ -54,6 +118,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
+        // 새로 열 때만 지난번에 남은 카메라 원본을 지웁니다. 다시 만들어지는 중이면(카메라가 열려 있던 사이) 찍던 사진을 지우지 않습니다
+        if (savedInstanceState == null) clearPhotoCache()
+        else savedInstanceState.getString("cameraFile")?.let { cameraFile = File(it) }
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -76,6 +143,14 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    if (fileCallback != null) { callback.onReceiveValue(null); return true }   // 이미 열린 선택기가 있으면 두 번째는 받지 않음
+                    fileCallback = callback
+                    if (!openChooser(params)) { fileCallback = null; callback.onReceiveValue(null) }
+                    return true
+                }
+            }
             addJavascriptInterface(Bridge(), "Native")
             loadUrl("https://$APP_HOST/assets/index.html")
         }
@@ -83,6 +158,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) clearPhotoCache()   // 앱을 닫을 때만 — 화면 회전 등으로 다시 만들어질 때는 남김
         if (this::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.stopLoading()
@@ -106,6 +182,8 @@ class MainActivity : ComponentActivity() {
     inner class Bridge {
         @JavascriptInterface fun platform(): String = "android"
         @JavascriptInterface fun healthAvailable(): Boolean = health.isAvailable()
+        @JavascriptInterface fun canPickPhoto(): Boolean = true
+        @JavascriptInterface fun clearPhotoCache() { this@MainActivity.clearPhotoCache() }
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {

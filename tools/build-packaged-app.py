@@ -22,7 +22,8 @@ FILES = [("SmokeFree_app.html", "index.html"), ("SmokeFree_app.html", "SmokeFree
          ("apple-touch-icon.png", "apple-touch-icon.png"), ("favicon-32.png", "favicon-32.png"),
          ("vendor/qrcodejs-1.0.0.min.js", "vendor/qrcodejs-1.0.0.min.js"),
          ("iqos-ble.js", "iqos-ble.js"),
-         ("coach.js", "coach.js")]
+         ("coach.js", "coach.js"),
+         ("today.js", "today.js")]
 DEST = ROOT / "android" / "app" / "src" / "main" / "assets"
 
 
