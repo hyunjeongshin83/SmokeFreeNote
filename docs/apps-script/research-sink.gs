@@ -72,7 +72,7 @@ function putPhoto(ss, b) {
   if (!PHOTO_ID_RE.test(String(b.id)) || typeof b.jpeg !== 'string' || b.jpeg.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(b.jpeg)) return { ok: false, error: 'bad_photo' };
   var bytes = Utilities.base64Decode(b.jpeg);
   if (bytes.length < 4 || (bytes[0] & 255) !== 0xFF || (bytes[1] & 255) !== 0xD8) return { ok: false, error: 'not_jpeg' };
-  if ((bytes[2] & 255) === 0xFF && (bytes[3] & 255) === 0xE1) return { ok: false, error: 'has_exif' };   // 앱이 다시 그린 JPEG 에는 EXIF 가 없다
+  if (hasApp1(bytes)) return { ok: false, error: 'has_exif' };   // 앱이 다시 그린 JPEG 에는 EXIF(APP1) 가 없다 — 어느 위치에 있든 거절
   var sh = ss.getSheetByName('photos') || ss.insertSheet('photos');
   if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, PHOTO_HEAD.length).setValues([PHOTO_HEAD]);
   else if (sh.getRange(1, 1, 1, PHOTO_HEAD.length).getValues()[0].join('|') !== PHOTO_HEAD.join('|')) return { ok: false, error: 'photo_header_changed' };
@@ -89,6 +89,17 @@ function putPhoto(ss, b) {
   return { ok: true };
 }
 // 지울 때는 시트에 적어 둔 파일 id 와, 폴더가 바뀌었어도 찾도록 Drive 전체에서 이 번호의 이름으로 찾는다. 하나라도 못 지우면 false
+// JPEG 머리 조각을 영상 자료(SOS) 앞까지 차례로 보며 APP1(EXIF·XMP) 이 있는지 본다
+function hasApp1(b) {
+  var i = 2;
+  while (i + 4 <= b.length) {
+    if ((b[i] & 255) !== 0xFF) return false;
+    var m = b[i + 1] & 255; if (m === 0xDA || m === 0xD9) return false; if (m === 0xE1) return true;
+    if (m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+    i += 2 + (((b[i + 2] & 255) << 8) | (b[i + 3] & 255));
+  }
+  return false;
+}
 function dropPhotos(ss, pid) {
   var ok = true, trash = function (f) { try { if (!f.isTrashed()) f.setTrashed(true); } catch (x) { ok = false; } };
   var sh = ss.getSheetByName('photos');
