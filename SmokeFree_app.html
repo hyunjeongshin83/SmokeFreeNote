@@ -1865,7 +1865,7 @@ html.big body{zoom:1.18;}
     $("hq_prev").style.display = "";
     show("health"); setTimeout(function(){ try{ $("hq_card").scrollIntoView({block:"start"}); }catch(e){} }, 50);
   }
-  function hqRead(text){ var H = window.HealthQR; if(!H) return toast("이 앱 버전에서는 읽지 못해요"); var my = ++hqSeq; hqCur = null; $("hq_prev").style.display = "none";
+  function hqRead(text, tok){ var H = window.HealthQR; if(!H) return toast("이 앱 버전에서는 읽지 못해요"); if(tok !== undefined && tok !== hqSeq) return; var my = tok !== undefined ? tok : ++hqSeq; hqCur = null; $("hq_prev").style.display = "none";   // tok: 사진을 고른 순간 받은 번호 — 그 사이 다른 읽기가 시작됐으면 버린다
     H.decodeAny(String(text || "")).then(function(r){ if(my === hqSeq) hqShow(r); }, function(){ if(my === hqSeq) toast("QR 을 풀지 못했어요"); }); }
   function renderHq(){
     var lab = st.measures.filter(function(m){ return m && m.kind === "lab" && m.v && typeof m.v.val === "number"; });
@@ -1885,8 +1885,9 @@ html.big body{zoom:1.18;}
   $("hq_file").onchange = function(){
     var f = $("hq_file").files[0]; $("hq_file").value = ""; if(!f) return;
     if(f.size > 15 * 1024 * 1024) return toast("사진이 너무 커요. 더 작은 사진으로 해 주세요");   // 아주 큰 사진은 메모리가 모자랄 수 있다
+    var tok = ++hqSeq; hqCur = null; $("hq_prev").style.display = "none";
     createImageBitmap(f).then(function(bmp){ return new BarcodeDetector({formats:["qr_code"]}).detect(bmp).then(function(r){ if(bmp.close) bmp.close(); return r; }); })
-      .then(function(r){ if(!r || !r.length) return toast("사진에서 QR 을 찾지 못했어요"); hqRead(r[0].rawValue); }, function(){ toast("사진을 읽지 못했어요"); });
+      .then(function(r){ if(tok !== hqSeq) return; if(!r || !r.length) return toast("사진에서 QR 을 찾지 못했어요"); hqRead(r[0].rawValue, tok); }, function(){ if(tok === hqSeq) toast("사진을 읽지 못했어요"); });
   };
   $("hq_cancel").onclick = function(){ hqCur = null; $("hq_prev").style.display = "none"; };
   $("hq_save").onclick = function(){
