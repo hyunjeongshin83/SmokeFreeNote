@@ -290,7 +290,8 @@
     var lab = labOk(c.labUrl);
     var ready = c.enabled === true && (lab || (typeof c.clientId === "string" && c.clientId.length > 10)) && typeof c.consentText === "string" && c.consentText.trim().length > 0 && typeof c.consentVersion === "string" && c.consentVersion.length > 0
       && typeof c.irb === "string" && c.irb.trim().length > 0;   // IRB 승인번호가 없으면 켜지 않는다 (대표님 결정 2026-11-14)
-    return { enabled: c.enabled === true, ready: ready, clientId: c.clientId || "", consentText: c.consentText || "", consentVersion: c.consentVersion || "", irb: c.irb || "", lab: lab, labUrl: lab ? c.labUrl : "" };
+    // labPhotos: 사진도 연구실로 받을지 (대표님 결정 2026-12-15 · 기본 꺼짐). labUrl 이 있어야 하고, 참여자가 따로 동의해야 보낸다 (docs/RESEARCH-LAB.md 「사진」)
+    return { enabled: c.enabled === true, ready: ready, clientId: c.clientId || "", consentText: c.consentText || "", consentVersion: c.consentVersion || "", irb: c.irb || "", lab: lab, labUrl: lab ? c.labUrl : "", labPhotos: lab && ready && c.labPhotos === true };
   }
   function readState() { try { return JSON.parse(root.localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
   function writeState(s) { try { root.localStorage.setItem(STORE_KEY, JSON.stringify(s)); return true; } catch (e) { return false; } }
@@ -305,6 +306,8 @@
     var c = config(), s = readState();
     return c.ready && s.on === true && s.consentVersion === c.consentVersion;
   }
+  // 사진을 보내도 되는가: 연구 참여 동의 + 설정이 사진을 받음(labPhotos) + 참여자가 「사진도 보내기」를 따로 켬
+  function photoConsented() { return consented() && config().labPhotos === true && readState().photos === true; }
   function revokeToken(t) { try { if (t && root.google && root.google.accounts && root.google.accounts.oauth2) root.google.accounts.oauth2.revoke(t, function () {}); } catch (e) {} }
   function loadGsi() {
     if (root.google && root.google.accounts && root.google.accounts.oauth2) return Promise.resolve();
@@ -353,7 +356,7 @@
   function labPost(body, my, needConsent) {
     var c = config();
     if (!c.lab) return Promise.reject(new Error("no_lab"));
-    if (my !== epoch || (needConsent && !consented())) return Promise.reject(stopErr());
+    if (my !== epoch || (needConsent && !consented()) || (needConsent === "photo" && !photoConsented())) return Promise.reject(stopErr());
     var ac = typeof AbortController !== "undefined" ? new AbortController() : null;
     var opts = { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow" };
     if (ac) { opts.signal = ac.signal; inflight.push(ac); }
@@ -364,6 +367,30 @@
   function labPut(sheets, pid, my) {
     var o = {}; sheets.forEach(function (sh) { o[sh.name] = sh.rows; });
     return labPost({ action: "put", pid: pid, consentVersion: config().consentVersion, codebookVersion: CODEBOOK_VERSION, sheets: o }, my, true).then(function () { return "lab"; });
+  }
+  // ── 사진 (labPhotos · 따로 동의한 경우만) ── 화면이 이미 320px 로 다시 그려 EXIF·위치를 지운 JPEG 만 받는다. 메모(글)는 보내지 않는다.
+  var PHOTO_MAX = 300 * 1024, PID_ID = /^[a-z0-9]{6,24}$/;
+  function b64(buf) { var b = new Uint8Array(buf), s = "", i; for (i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return root.btoa ? root.btoa(s) : Buffer.from(b).toString("base64"); }
+  function setPhotos(on) { var n = readState(); n.photos = on === true; if (!n.photos) n.photoPending = []; writeState(n); onChange(); }
+  function pendingPhotos() { var a = readState().photoPending; return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string" && PID_ID.test(x); }) : []; }
+  function markPending(id, add) {
+    var n = readState(), a = pendingPhotos().filter(function (x) { return x !== id; });
+    if (add) a.push(id); n.photoPending = a.slice(-200); writeState(n);
+  }
+  /* m: { id, t, code } · blob: 화면이 만든 320px JPEG. 보내지 못하면 다음에 다시 보내도록 id 를 남긴다 */
+  function sendPhoto(m, blob) {
+    if (!m || !PID_ID.test(String(m.id))) return Promise.resolve({ ok: false, why: "bad_id" });
+    if (!photoConsented()) return Promise.resolve({ ok: false, why: "off" });
+    var s0 = readState(), my = epoch;
+    if (!s0.pid || s0.fileId !== "lab") { markPending(m.id, true); return Promise.resolve({ ok: false, why: "not_yet" }); }   // 표를 먼저 보낸 뒤(번호가 생긴 뒤) 보낸다
+    if (!blob || typeof blob.arrayBuffer !== "function") return Promise.resolve({ ok: false, why: "no_blob" });
+    if (blob.size > PHOTO_MAX) return Promise.resolve({ ok: false, why: "too_big" });
+    return blob.arrayBuffer().then(function (buf) {
+      var u = new Uint8Array(buf); if (u.length < 4 || u[0] !== 0xFF || u[1] !== 0xD8) throw new Error("not_jpeg");   // 다시 그린 JPEG 만
+      var code = typeof m.code === "string" && /^[0-9A-Za-z-]{4,32}$/.test(m.code) ? m.code : "";
+      return labPost({ action: "photo", pid: s0.pid, consentVersion: config().consentVersion, id: m.id, t: typeof m.t === "number" && isFinite(m.t) ? m.t : null, code: code, jpeg: b64(buf) }, my, "photo");
+    }).then(function () { markPending(m.id, false); return { ok: true }; },
+      function (e) { if (!(e && e.stopped) && photoConsented()) markPending(m.id, true); return { ok: false, why: String(e && e.message || e).slice(0, 40) }; });
   }
   function cancelAll() {
     epoch++; busy = false; dirty = false;   // 진행 중인 로그인·조회·업로드를 모두 무효로 하고
@@ -498,7 +525,7 @@
     try { if (consented() && readState().sig !== sigOf(getSt())) touch(); } catch (e) {}
   }
 
-  return { config: config, state: readState, consented: consented, init: init, touch: touch, sync: sync, enable: enable, disable: disable, reset: reset, deleteRemote: deleteRemote,
+  return { config: config, state: readState, consented: consented, photoConsented: photoConsented, setPhotos: setPhotos, sendPhoto: sendPhoto, pendingPhotos: pendingPhotos, init: init, touch: touch, sync: sync, enable: enable, disable: disable, reset: reset, deleteRemote: deleteRemote,
     buildSheets: buildSheets, buildRecords: buildRecords, buildMeasures: buildMeasures, buildDaily: buildDaily, buildCodebook: buildCodebook, buildMeds: buildMeds, buildParticipant: buildParticipant, toXlsx: toXlsx, newPid: newPid,
     CODEBOOK_VERSION: CODEBOOK_VERSION, _crc32: crc32, _sigOf: sigOf };
 });

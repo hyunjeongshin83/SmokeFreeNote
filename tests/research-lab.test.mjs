@@ -60,3 +60,49 @@ test("지우기 요청이 실패하면 ok:false 이고 참여는 꺼진 채", as
   globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
   const r = await R.deleteRemote(); assert.equal(r.ok, false); assert.equal(R.consented(), false);
 });
+
+// ── 사진도 연구실로 (labPhotos · 대표님 결정 2026-12-15 · 기본 꺼짐) ─────────────────────────────
+const jpeg = (n = 10) => { const u = new Uint8Array(n); u[0] = 0xFF; u[1] = 0xD8; return { size: n, arrayBuffer: async () => u.buffer }; };
+test("사진: labPhotos 설정이 없으면 참여자가 켜도 보내지 않는다 (기본 꺼짐)", async () => {
+  const { R, reqs } = fresh(); await R.enable(); R.setPhotos(true);
+  assert.equal(R.config().labPhotos, false); assert.equal(R.photoConsented(), false);
+  const r = await R.sendPhoto({ id: "abcdef12", t: 1 }, jpeg()); assert.equal(r.ok, false);
+  assert.equal(reqs.filter(q => q.body.action === "photo").length, 0);
+});
+test("사진: 설정이 받아도 참여자가 「사진도 보내기」를 켜지 않으면 보내지 않는다", async () => {
+  const { R, reqs } = fresh({ labPhotos: true }); await R.enable();
+  assert.equal(R.config().labPhotos, true); assert.equal(R.photoConsented(), false);
+  assert.equal((await R.sendPhoto({ id: "abcdef12", t: 1 }, jpeg())).ok, false);
+  assert.equal(reqs.filter(q => q.body.action === "photo").length, 0);
+});
+test("사진: 둘 다 켜면 JPEG·번호·시각·바코드만 보내고 메모는 보내지 않는다", async () => {
+  const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  const r = await R.sendPhoto({ id: "abcdef12", t: 123, code: "8801234567890", note: "비밀 메모" }, jpeg());
+  assert.equal(r.ok, true);
+  const q = reqs.find(x => x.body.action === "photo");
+  assert.equal(q.url, LAB); assert.match(q.body.pid, /^P-[0-9a-f]{8}$/); assert.equal(q.body.id, "abcdef12"); assert.equal(q.body.t, 123); assert.equal(q.body.code, "8801234567890");
+  assert.ok(q.body.jpeg.length > 0); assert.ok(!JSON.stringify(q.body).includes("비밀 메모"));
+});
+test("사진: JPEG 이 아니거나 너무 크면 보내지 않는다", async () => {
+  const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  assert.equal((await R.sendPhoto({ id: "abcdef12" }, { size: 10, arrayBuffer: async () => new Uint8Array(10).buffer })).ok, false);
+  assert.equal((await R.sendPhoto({ id: "abcdef12" }, { size: 400 * 1024, arrayBuffer: async () => new Uint8Array(1).buffer })).why, "too_big");
+  assert.equal(reqs.filter(q => q.body.action === "photo").length, 0);
+});
+test("사진: 못 보내면 다시 보낼 목록에 남고, 「사진도 보내기」를 끄면 목록도 비운다", async () => {
+  const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ ok: false }) });
+  const r = await R.sendPhoto({ id: "abcdef12", t: 1 }, jpeg()); assert.equal(r.ok, false);
+  assert.deepEqual(R.pendingPhotos(), ["abcdef12"]);
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  assert.equal((await R.sendPhoto({ id: "abcdef12", t: 1 }, jpeg())).ok, true); assert.deepEqual(R.pendingPhotos(), []);
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ ok: false }) });
+  await R.sendPhoto({ id: "ghijkl34", t: 1 }, jpeg()); assert.deepEqual(R.pendingPhotos(), ["ghijkl34"]);
+  R.setPhotos(false); assert.deepEqual(R.pendingPhotos(), []);
+});
+test("사진: 참여를 끄면 사진 동의도 효력이 없다", async () => {
+  const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
+  R.disable(); assert.equal(R.photoConsented(), false);
+  assert.equal((await R.sendPhoto({ id: "abcdef12" }, jpeg())).ok, false);
+  assert.equal(reqs.filter(q => q.body.action === "photo").length, 0);
+});

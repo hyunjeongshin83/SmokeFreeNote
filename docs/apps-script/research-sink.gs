@@ -5,11 +5,15 @@
  * 이름·연락처·글·사진은 앱이 보내지 않습니다. 연구 번호(P-xxxxxxxx)만 있습니다.
  *
  * 설정 (스크립트 속성): SHEET_ID = 연구실 시트의 id (주소의 /d/ 와 /edit 사이)
+ *                      PHOTO_FOLDER_ID = (선택) 사진을 받을 연구실 Drive 폴더 id. 비어 있으면 사진은 받지 않습니다(앱의 labPhotos 와 함께 켬 · 2026-12-15).
+ * 사진: 참여자가 「사진도 보내기」를 따로 켠 경우에만 옵니다. 앱이 320px 로 다시 그려 위치·기기 정보를 지운 JPEG 이고, 메모(글)는 오지 않습니다.
+ *       「보낸 자료 지우기」 요청이 오면 그 번호의 사진 파일도 휴지통으로 보냅니다.
  * 배포: 배포 → 새 배포 → 웹 앱 → 실행 계정 「나」 · 액세스 「모든 사용자」 → 나온 주소(…/exec)를 research-config.js 의 labUrl 에.
  * 주의: 이 주소를 아는 사람은 누구나 보낼 수 있습니다(앱이 공개 코드라 숨길 수 없음). 그래서 아래에서 모양·크기·연구 번호 형식을 검사하고,
  *       의심스러운 요청은 버립니다. 필요하면 시트의 「_log」 탭으로 확인하세요. 주소가 새면 새로 배포해 주소를 바꾸세요.
  */
 var ALLOWED = ['participant', 'records', 'measures', 'daily', 'meds'];   // meds: 코드북 v2 (2026-11-11)   // codebook 은 시트에 넣지 않습니다(틀 파일에 있음)
+var PHOTO_MAX_B64 = 420000, PHOTO_ID_RE = /^[a-z0-9]{6,24}$/, PHOTO_HEAD = ['pid', 'photo_id', 'taken_at_ms', 'barcode', 'file_id', 'received_at'];
 var MAX_ROWS = 20000, MAX_COLS = 60, PID_RE = /^P-[0-9a-f]{8}$/, HEAD_RE = /^[a-z][a-z0-9_]{0,39}$/;
 
 function doPost(e) {
@@ -20,7 +24,8 @@ function doPost(e) {
     var b = JSON.parse(e.postData.contents);
     if (!b || !PID_RE.test(String(b.pid))) return out({ ok: false, error: 'bad_pid' });
     var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
-    if (b.action === 'delete') { ALLOWED.forEach(function (n) { dropPid(ss, n, b.pid); }); log(ss, 'delete', b.pid); return out({ ok: true }); }
+    if (b.action === 'delete') { ALLOWED.concat(['photos']).forEach(function (n) { dropPid(ss, n, b.pid); }); dropPhotos(b.pid); log(ss, 'delete', b.pid); return out({ ok: true }); }
+    if (b.action === 'photo') return out(putPhoto(ss, b));
     if (b.action !== 'put' || !b.sheets || typeof b.sheets !== 'object') return out({ ok: false, error: 'bad_action' });
     var done = [], todo = [];
     // 1) 먼저 모든 탭을 검사만 한다 — 하나라도 어긋나면 아무 것도 바꾸지 않는다 (탭마다 다른 때의 자료가 섞이지 않게 · #88 Sourcery)
@@ -59,3 +64,29 @@ function dropPid(ss, n, pid) {
   sh.getRange(1, 1, keep.length, keep[0].length).setValues(keep);
 }
 function log(ss, what, note) { var l = ss.getSheetByName('_log') || ss.insertSheet('_log'); l.appendRow([new Date(), what, note]); }
+
+// ── 사진 (2026-12-15) ── 폴더가 정해져 있을 때만 받는다. 파일 이름은 「번호_사진id.jpg」, 같은 사진이 다시 오면 바꿔 넣는다
+function photoFolder() { var id = PropertiesService.getScriptProperties().getProperty('PHOTO_FOLDER_ID'); return id ? DriveApp.getFolderById(id) : null; }
+function putPhoto(ss, b) {
+  var folder = photoFolder(); if (!folder) return { ok: false, error: 'no_photo_folder' };
+  if (!PHOTO_ID_RE.test(String(b.id)) || typeof b.jpeg !== 'string' || b.jpeg.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(b.jpeg)) return { ok: false, error: 'bad_photo' };
+  var bytes = Utilities.base64Decode(b.jpeg);
+  if (bytes.length < 4 || (bytes[0] & 255) !== 0xFF || (bytes[1] & 255) !== 0xD8) return { ok: false, error: 'not_jpeg' };
+  var name = b.pid + '_' + b.id + '.jpg', old = folder.getFilesByName(name);
+  while (old.hasNext()) old.next().setTrashed(true);
+  var f = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  var code = typeof b.code === 'string' && /^[0-9A-Za-z-]{4,32}$/.test(b.code) ? "'" + b.code : '';
+  var t = typeof b.t === 'number' && isFinite(b.t) ? b.t : '';
+  var sh = ss.getSheetByName('photos') || ss.insertSheet('photos');
+  if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, PHOTO_HEAD.length).setValues([PHOTO_HEAD]);
+  var vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues() : [];
+  for (var i = vals.length - 1; i >= 0; i--) if (String(vals[i][0]) === b.pid && String(vals[i][1]) === b.id) sh.deleteRow(i + 2);
+  sh.appendRow([b.pid, b.id, t, code, f.getId(), new Date()]);
+  log(ss, 'photo', b.pid + ' ' + b.id);
+  return { ok: true };
+}
+function dropPhotos(pid) {
+  var folder = photoFolder(); if (!folder) return;
+  var it = folder.searchFiles("title contains '" + pid + "_'");
+  while (it.hasNext()) { var f = it.next(); if (f.getName().indexOf(pid + '_') === 0) f.setTrashed(true); }
+}
