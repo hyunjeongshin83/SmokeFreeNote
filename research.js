@@ -386,12 +386,13 @@
     if (!s0.pid || s0.fileId !== "lab") { markPending(m.id, true); return Promise.resolve({ ok: false, why: "not_yet" }); }   // 표를 먼저 보낸 뒤(번호가 생긴 뒤) 보낸다
     if (!blob || typeof blob.arrayBuffer !== "function") return Promise.resolve({ ok: false, why: "no_blob" });
     if (blob.size > PHOTO_MAX) return Promise.resolve({ ok: false, why: "too_big" });
+    markPending(m.id, true);   // 보내기 전에 먼저 남긴다 — 보내는 중에 앱이 닫혀도 다음에 다시 보낸다. 성공하면 뺀다
     return blob.arrayBuffer().then(function (buf) {
       var u = new Uint8Array(buf); if (u.length < 4 || u[0] !== 0xFF || u[1] !== 0xD8) throw new Error("not_jpeg");   // 다시 그린 JPEG 만
       var code = typeof m.code === "string" && /^[0-9A-Za-z-]{4,32}$/.test(m.code) ? m.code : "";
       return labPost({ action: "photo", pid: s0.pid, consentVersion: config().consentVersion, id: m.id, t: typeof m.t === "number" && isFinite(m.t) ? m.t : null, code: code, jpeg: b64(buf) }, my, "photo");
     }).then(function () { markPending(m.id, false); return { ok: true }; },
-      function (e) { if (!(e && e.stopped) && photoConsented()) markPending(m.id, true); return { ok: false, why: String(e && e.message || e).slice(0, 40) }; });
+      function (e) { var keep = !(e && e.stopped) && photoConsented() && !(e && e.message === "not_jpeg"); markPending(m.id, keep); return { ok: false, why: String(e && e.message || e).slice(0, 40) }; });
   }
   function cancelAll() {
     epoch++; busy = false; dirty = false;   // 진행 중인 로그인·조회·업로드를 모두 무효로 하고

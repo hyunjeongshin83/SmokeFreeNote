@@ -116,6 +116,14 @@ test("사진: 「보낸 자료 지우기」를 하면 대기 목록과 사진 �
   await R.deleteRemote();
   assert.deepEqual(R.pendingPhotos(), []); assert.equal(R.state().photos, false);
 });
+test("사진: 보내는 중에는 이미 대기 목록에 있어, 앱이 닫혀도 다음에 다시 보낸다 (Codex)", async () => {
+  const { R } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  let release; globalThis.fetch = () => new Promise(res => { release = () => res({ ok: true, status: 200, json: async () => ({ ok: true }) }); });
+  const p = R.sendPhoto({ id: "eeeeee05", t: 1 }, jpeg());
+  for (let i = 0; i < 20 && !release; i++) await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(R.pendingPhotos(), ["eeeeee05"], "보내는 중");
+  release(); assert.equal((await p).ok, true); assert.deepEqual(R.pendingPhotos(), [], "성공하면 뺀다");
+});
 test("사진: 참여를 끄면 사진 동의도 효력이 없다", async () => {
   const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
   R.disable(); assert.equal(R.photoConsented(), false);
