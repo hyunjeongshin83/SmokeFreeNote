@@ -4,18 +4,24 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 
 /**
  * 금연노트 — Android 셸 (VaccineNote-Park#58 · VN-58-3, 대표님 2026-09-25 결정)
@@ -32,6 +38,7 @@ import org.json.JSONObject
  *   requestHealth()    걸음·심박·수면 읽기 권한을 OS 화면으로 묻고, 허락되면 바로 읽어
  *                      window.onNativeHealth(json) 으로 돌려줌
  *   readHealth()       이미 권한이 있으면 읽어서 같은 콜백으로
+ *   canPickPhoto()     이 셸이 <input type=file> 사진 선택기(카메라·갤러리)를 띄울 수 있는지 (2026-12 추가)
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -40,6 +47,45 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
     private lateinit var health: HealthConnectManager
+
+    /* 사진 선택기 — 기록 탭 「사진·바코드로 남기기」의 <input type=file> 를 이 셸에서도 열어 줍니다.
+       카메라로 찍은 사진은 앱 전용 캐시 폴더(cache/photos)에만 잠깐 두고, 웹 화면이 320px 썸네일로 다시 그려
+       IndexedDB 에 넣습니다(원본·위치 정보는 남기지 않음 — docs/DESIGN.md 「사진·바코드로 남기기」). 서버로 보내지 않습니다. */
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraUri: Uri? = null
+    private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = fileCallback; fileCallback = null
+        val data = res.data
+        val picked: Array<Uri>? = when {
+            res.resultCode != RESULT_OK -> null
+            data?.data != null -> arrayOf(data.data!!)
+            cameraUri != null && (File(cacheDir, "photos/camera.jpg").length() > 0L) -> arrayOf(cameraUri!!)
+            else -> null
+        }
+        cameraUri = null
+        cb?.onReceiveValue(picked)
+    }
+
+    private fun openChooser(params: WebChromeClient.FileChooserParams): Boolean {
+        val gallery = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+        }
+        val extra = mutableListOf<Intent>()
+        try {
+            val dir = File(cacheDir, "photos").apply { mkdirs() }
+            val f = File(dir, "camera.jpg").apply { delete() }   // 한 장만 두고 매번 덮어씁니다
+            val uri = FileProvider.getUriForFile(this, "$packageName.photos", f)
+            val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (cam.resolveActivity(packageManager) != null) { cameraUri = uri; extra.add(cam) }
+        } catch (_: Exception) { cameraUri = null }
+        val chooser = Intent.createChooser(gallery, "사진 찍기·고르기").apply {
+            if (extra.isNotEmpty()) putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toTypedArray())
+        }
+        return try { pickFile.launch(chooser); true } catch (_: Exception) { false }
+    }
 
     private val askHealth = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
@@ -76,6 +122,14 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    fileCallback?.onReceiveValue(null)   // 앞서 열린 선택이 남아 있으면 비우고 새로 엽니다
+                    fileCallback = callback
+                    if (!openChooser(params)) { fileCallback = null; callback.onReceiveValue(null) }
+                    return true
+                }
+            }
             addJavascriptInterface(Bridge(), "Native")
             loadUrl("https://$APP_HOST/assets/index.html")
         }
@@ -106,6 +160,7 @@ class MainActivity : ComponentActivity() {
     inner class Bridge {
         @JavascriptInterface fun platform(): String = "android"
         @JavascriptInterface fun healthAvailable(): Boolean = health.isAvailable()
+        @JavascriptInterface fun canPickPhoto(): Boolean = true
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
