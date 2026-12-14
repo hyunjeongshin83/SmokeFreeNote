@@ -383,7 +383,7 @@
   }
   function dropPending(id) { markPending(id, false); }   // 이 기기에서 지워진 사진은 다시 보낼 것이 없다 — 남겨 두면 뒤의 사진이 계속 밀린다
   /* m: { id, t, code } · blob: 화면이 만든 320px JPEG. 보내지 못하면 다음에 다시 보내도록 id 를 남긴다 */
-  function sendPhoto(m, blob) {
+  function sendPhoto(m, blob, since) {   // since: 화면이 사진을 읽기 시작할 때 받은 photoGen — 그 사이 동의를 껐다 켜면 버린다
     if (!m || !PID_ID.test(String(m.id))) return Promise.resolve({ ok: false, why: "bad_id" });
     if (!photoConsented()) return Promise.resolve({ ok: false, why: "off" });
     var s0 = readState(), my = epoch;
@@ -391,6 +391,7 @@
     if (!blob || typeof blob.arrayBuffer !== "function") return Promise.resolve({ ok: false, why: "no_blob" });
     if (blob.size > PHOTO_MAX) return Promise.resolve({ ok: false, why: "too_big" });
     if (typeof AbortController === "undefined") return Promise.resolve({ ok: false, why: "no_abort" });   // 끄면 바로 끊을 수 없는 브라우저에서는 사진을 보내지 않는다
+    if (since !== undefined && since !== photoGen) return Promise.resolve({ ok: false, why: "stale" });
     var gen = photoGen;
     markPending(m.id, true);   // 보내기 전에 먼저 남긴다 — 보내는 중에 앱이 닫혀도 다음에 다시 보낸다. 성공하면 뺀다
     return blob.arrayBuffer().then(function (buf) {
@@ -536,7 +537,7 @@
     try { if (consented() && readState().sig !== sigOf(getSt())) touch(); } catch (e) {}
   }
 
-  return { config: config, state: readState, consented: consented, photoConsented: photoConsented, setPhotos: setPhotos, sendPhoto: sendPhoto, pendingPhotos: pendingPhotos, dropPending: dropPending, init: init, touch: touch, sync: sync, enable: enable, disable: disable, reset: reset, deleteRemote: deleteRemote,
+  return { config: config, state: readState, consented: consented, photoConsented: photoConsented, setPhotos: setPhotos, sendPhoto: sendPhoto, photoGen: function () { return photoGen; }, pendingPhotos: pendingPhotos, dropPending: dropPending, init: init, touch: touch, sync: sync, enable: enable, disable: disable, reset: reset, deleteRemote: deleteRemote,
     buildSheets: buildSheets, buildRecords: buildRecords, buildMeasures: buildMeasures, buildDaily: buildDaily, buildCodebook: buildCodebook, buildMeds: buildMeds, buildParticipant: buildParticipant, toXlsx: toXlsx, newPid: newPid,
     CODEBOOK_VERSION: CODEBOOK_VERSION, _crc32: crc32, _sigOf: sigOf };
 });

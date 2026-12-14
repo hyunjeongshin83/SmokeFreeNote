@@ -1756,7 +1756,8 @@ html.big body{zoom:1.18;}
   function phLab(id){
     var R = window.Research; if(!R || window.Native || typeof R.photoConsented !== "function" || !R.photoConsented()) return;
     var m = st.media.filter(function(x){ return x.id === id; })[0]; if(!m){ if(R.dropPending) R.dropPending(id); return; }
-    return mTx("readonly", function(x){ return x.get(id); }).then(function(blob){ if(blob) return R.sendPhoto({id:id, t:m.t, code:m.code}, blob); if(R.dropPending) R.dropPending(id); }).catch(function(){});   // 사진 파일이 없어졌으면 대기 목록에서도 뺀다
+    var since = typeof R.photoGen === "function" ? R.photoGen() : undefined;   // 읽기 전에 받아 둔다 — 읽는 사이 동의를 껐다 켜도 이 사진은 보내지 않는다
+    return mTx("readonly", function(x){ return x.get(id); }).then(function(blob){ if(since !== undefined && since !== R.photoGen()) return; if(blob) return R.sendPhoto({id:id, t:m.t, code:m.code}, blob, since); if(R.dropPending) R.dropPending(id); }).catch(function(){});   // 사진 파일이 없어졌으면 대기 목록에서도 뺀다
   }
   var phSoonT = 0, phSig = ""; function phLabSoon(){ clearTimeout(phSoonT); phSoonT = setTimeout(phLabPending, 1500); }   // 첫 표 전송이 끝나거나 동의가 바뀐 뒤에도 기다리던 사진을 보낸다
   function phLabPending(){ var R = window.Research; if(!R || typeof R.pendingPhotos !== "function" || !R.photoConsented()) return; var have = {}; st.media.forEach(function(x){ if(x && x.id) have[x.id] = true; });

@@ -139,6 +139,12 @@ test("사진: 동의 문구 버전이 바뀌면 사진 동의는 다시 골라�
   R.setPhotos(true); assert.equal(R.photoConsented(), true); globalThis.SF_RESEARCH_CONFIG.consentVersion = "v1"; await R.enable();
   R.disable(); assert.equal(R.state().photos, false);
 });
+test("사진: 화면이 읽기 시작한 뒤 동의를 껐다 켜면 그 사진은 보내지 않는다 (Codex)", async () => {
+  const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true);
+  const since = R.photoGen(); R.setPhotos(false); R.setPhotos(true);
+  assert.equal((await R.sendPhoto({ id: "gggggg07", t: 1 }, jpeg(), since)).why, "stale");
+  assert.equal(reqs.filter(q => q.body && q.body.action === "photo").length, 0);
+});
 test("사진: 참여를 끄면 사진 동의도 효력이 없다", async () => {
   const { R, reqs } = fresh({ labPhotos: true }); await R.enable(); R.setPhotos(true); assert.equal(R.photoConsented(), true);
   R.disable(); assert.equal(R.photoConsented(), false);
