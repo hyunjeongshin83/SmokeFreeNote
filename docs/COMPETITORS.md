@@ -293,3 +293,17 @@ Cochrane Database Syst Rev 2019;10:CD003999 · https://doi.org/10.1002/14651858.
 확인하지 못한 것: 위 시험 결과의 효과 크기 · Cochrane 인센티브 고찰의 현재 판 · 인센티브가 끊긴 뒤 유지 여부 · 이수 인센티브의 현재 금액·기준 · 고령 흡연자에게 맞는지(16절과 같은 빈칸).
 
 출처: 국민건강보험공단 소식지 [2016](https://www.nhis.or.kr/magazin/mobile/201602/c09.html) · [2023](https://www.nhis.or.kr/static/alim/paper/oldpaper/202301/sub/18.html) · 경기도 소식지 [2026](https://www.gg.go.kr/myggd/vol209/2_1.php)
+
+## 18. 담배와 술을 같이 다루는 개입 — 작은 시험들은 금연율을 못 올렸습니다 (2026-12-16 · VaccineNote-Park)
+
+**검색 4회, 원문은 열지 못했고 아래는 모두 초록·검색 요약입니다** (결정 사항 없음).
+
+- **홍콩 예비 무작위 시험**(Cheung 등, Sci Rep 2024-12, [PMC11686374](https://pmc.ncbi.nlm.nih.gov/articles/PMC11686374), NCT05430529): 금연 클리닉의 매일 흡연자 중 지난 1년 음주자 100명(51 대 49)에 **기존 금연 치료 + 짧은 음주 개입** vs 금연 치료만. 2개월 생화학 검증 금연 **11.8% vs 10.2%, RR 1.15 (0.38–3.53) — 유의하지 않음**. AUDIT 점수는 5.3 대 6.5. 「음주와 관련된 재흡연 위험이 줄어든 정도」가 클수록 금연율이 높았다는 탐색 분석(aOR 1.55, 1.05–2.28)이 있으나 예비 시험의 탐색 결과입니다.
+- **미국 노숙 경험 성인 무작위 시험**(Power to Quit 2, Nicotine Tob Res 2025;27(10):1840, doi:10.1093/ntr/ntaf085): 흡연 + 위험 음주 344명, 10회 CBT + NRT(168명) vs 교육 1회 + NRT(176명). 26주 검증 금연 **16.6% vs 12.8%, P=.47**, 30일 금주 자기보고 91.1% vs 90.2% — 두 쪽 모두 유의하지 않음. 함께 낸 질적 연구는 참여자의 목표가 「줄이기」인데 시험 목표는 「완전 금주」여서 어긋났다고 적음(검색 요약).
+- **약물**: 과음 흡연자에서 바레니클린 단독이 금연에 충분할 수 있다는 2상 시험 요약이 있음(검색 요약 · 원문 미확인).
+- **한국**: 지역사회건강조사 2014 에서 **흡연자의 고위험 음주율 27.3% vs 비흡연자 14.4%**(검색 요약 · 2차 자료). 최근 국민건강영양조사 비교치는 찾지 못함.
+- **우리 앱**: 갈망 상황 칩 「커피·술」이 하나로 묶여 있고(`SmokeFree_app.html` TRIG), 위험 판정 설계(`docs/DATA-MODEL.md`)에는 「음주」 항목이 있으나 술 자체를 다루는 화면은 없습니다. 같은 연구실의 금주노트가 따로 있습니다.
+
+확인하지 못한 것: 위 시험들의 장기 결과 · 앱으로 담배와 술을 함께 다룬 무작위 시험 · 최근 국민건강영양조사의 흡연자-비흡연자 음주 비교 · 금연 중 음주가 재발을 부르는 크기(관찰 연구는 이번에 열지 않음).
+
+출처: [PMC11686374](https://pmc.ncbi.nlm.nih.gov/articles/PMC11686374) · [Power to Quit 2 (UMN)](https://experts.umn.edu/en/publications/combined-smoking-cessation-and-alcohol-abstinence-treatment-for-p/) · [UCLA 보도자료(2상)](https://newsroom.ucla.edu/releases/medication-may-help-heavy-drinking-smokers) · [지표누리 음주](https://www.index.go.kr/unify/idx-info.do?idxCd=2771)
