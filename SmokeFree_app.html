@@ -1117,11 +1117,13 @@ html.big body{zoom:1.18;}
   $("l_save").onclick = function(){
     if(!pick.lv) return toast("얼마나 당겼는지 골라 주세요");
     if(!pick.mood) return toast("그때 기분을 골라 주세요");
+    if(logWid){ var wsNow = wLoad(), wIt = null; if(wsNow) wsNow.items.forEach(function(x){ if(x.id === logWid) wIt = x; }); if(!wIt || wIt.ans){ wLeaveLog(); renderWatch(); toast("이 시계 물음은 다른 화면에서 이미 답했어요"); return; } }   /* 다른 탭이 먼저 저장했으면 같은 일을 두 번 적지 않는다 (Codex) */
     if(logAt && logSim){ wAnswerId(logWid, "yes"); wLeaveLog(); renderWatch(); toast("가상 시계 시험이라 기록에는 남기지 않았어요"); return; }   // 시험 답이 통계·상담 파일·연구 파일에 섞이지 않게
     var r = {v:2, t:(logAt || Date.now()), lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
     if(logAt){ var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++; st.logs.splice(ix, 0, r); }   // 시계가 본 지난 시각 — 최근 순 목록의 제자리에
     else st.logs.unshift(r);
-    save(); if(logWid){ var wa = r.slip ? "yes" : "no"; if(!wAnswerId(logWid, wa)) wOwed[logWid] = wa;   /* 「결국 피웠어요」를 끄고 저장했으면 「아니에요」로 */ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
+    if(logWid && !save()){ var k = st.logs.indexOf(r); if(k >= 0) st.logs.splice(k, 1); toast("기록을 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요"); return; }   /* 기록이 남지 않았으면 물음을 소모하지 않고 칸도 그대로 둔다 (Codex) */
+    if(!logWid) save(); if(logWid){ var wa = r.slip ? "yes" : "no"; if(!wAnswerId(logWid, wa)) wOwed[logWid] = wa;   /* 「결국 피웠어요」를 끄고 저장했으면 「아니에요」로 */ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
     resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
   };
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
