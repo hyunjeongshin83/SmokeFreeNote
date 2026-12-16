@@ -287,7 +287,7 @@ html.big body{zoom:1.18;}
       <button class="btn" id="st_go" style="margin-top:6px">시작하기</button>
       <a class="btn ghost" href="#pro" data-go="pro" id="st_pro" style="margin-top:9px;text-decoration:none;justify-content:center">약사·상담자와 함께 보기</a>
     </div>
-    <div class="card"><div class="sect">안심하세요</div><p class="sub" id="st_safe" style="margin-top:0">기록은 이 기기에 저장돼요. 연구 참여를 직접 켜지 않으면 기기 밖으로 나가지 않아요. (글꼴만 외부에서 받아요)</p></div>
+    <div class="card"><div class="sect">안심하세요</div><p class="sub" id="st_safe" style="margin-top:0">기록은 이 기기에 저장돼요. 연구 참여를 직접 켜지 않으면 저절로 기기 밖으로 나가지 않아요. 파일 보내기는 직접 고른 곳으로만 가요. (글꼴만 외부에서 받아요)</p></div>
     <p class="disc">금연노트는 금연을 돕는 기록장이며 진료를 대신하지 않아요. 금연상담전화 1544-9030</p>
   </section>
 
@@ -1582,6 +1582,7 @@ html.big body{zoom:1.18;}
   $("p_share").onclick = function(){
     latest(); var d = fdate(), files;
     if(nativeShare()){   // 안드로이드 앱 — 셸이 파일을 앱 캐시에 만들고 공유 창을 연다. 받는 곳은 사람이 고른다
+      window.onNativeShare = function(ok, why){ if(!ok) toast(why === "big" ? "기록이 너무 커서 보내지 못했어요. 웹(브라우저)에서 [전체 백업]으로 받아 주세요" : "보내지 못했어요. 잠시 뒤 다시 눌러 주세요"); };   /* 셸이 파일을 못 만들거나 공유 창을 못 열면 알려 준다 (#125 Sourcery) */
       try{ window.Native.shareFiles(JSON.stringify([{name:"금연노트-요약-"+d+".csv", mime:"text/csv", text:"\ufeff"+summaryCsvText()}, {name:"금연노트-"+d+".json", mime:"application/json", text:backupJsonText()}])); }
       catch(e){ toast("보내지 못했어요. 앱을 최신으로 바꿔 주세요"); }
       return;

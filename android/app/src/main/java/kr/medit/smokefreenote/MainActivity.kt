@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
     /* 공유 창 — 웹 화면의 「약사·의사·보건소에 보내기」가 만든 요약 CSV·기록 JSON 을 cache/share 에 쓰고 ACTION_SEND_MULTIPLE 로 엽니다.
        파일 이름은 글자·숫자·.-_ 만, 한 번에 4개 · 파일마다 5MB 까지. 앞서 만든 공유 파일은 지우고 새로 씁니다. */
     private fun shareFiles(json: String) {
-        val arr = try { JSONArray(json) } catch (_: Exception) { return }
+        fun done(ok: Boolean, why: String) { web.evaluateJavascript("window.onNativeShare && window.onNativeShare($ok, \"$why\")", null) }
+        val arr = try { JSONArray(json) } catch (_: Exception) { done(false, "bad"); return }
         val dir = File(cacheDir, "share").apply { mkdirs() }
         try { dir.listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
         val uris = ArrayList<Uri>()
@@ -85,19 +86,20 @@ class MainActivity : ComponentActivity() {
             val o = arr.optJSONObject(i) ?: continue
             val name = o.optString("name").replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(80)
             val text = o.optString("text")
-            if (name.isBlank() || name.startsWith(".") || text.length > 5_000_000) continue
+            if (text.length > 5_000_000) { done(false, "big"); return }   // 한 파일이라도 못 넣으면 나머지만 보내지 않는다 (#125 Sourcery)
+            if (name.isBlank() || name.startsWith(".")) { done(false, "bad"); return }
             val f = File(dir, name)
-            try { f.writeText(text, Charsets.UTF_8) } catch (_: Exception) { continue }
+            try { f.writeText(text, Charsets.UTF_8) } catch (_: Exception) { done(false, "write"); return }
             uris.add(FileProvider.getUriForFile(this, "$packageName.photos", f))
         }
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) { done(false, "bad"); return }
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             putExtra(Intent.EXTRA_SUBJECT, "금연노트 기록")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        try { startActivity(Intent.createChooser(send, "보낼 곳 고르기")) } catch (_: Exception) {}
+        try { startActivity(Intent.createChooser(send, "보낼 곳 고르기")); done(true, "") } catch (_: Exception) { done(false, "chooser") }
     }
 
     /* 공유 창에 넘겼던 요약·기록 사본(cache/share)을 지웁니다 — 「모든 기록 지우기」 · 앱을 새로 열 때 (#125 Codex) */
