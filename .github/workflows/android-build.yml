@@ -54,6 +54,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # 빌드마다 같은 키로 서명해야 새 APK 가 깔린 앱 위에 덮어 깔리고 기록이 남습니다 (#115 Sourcery).
+      # 키는 저장소에 없고 Actions 비밀값 DEBUG_KEYSTORE_B64 에만 있습니다. 지문은 비밀이 아니라 여기 적어 잘못 넣은 키를 막습니다.
+      # 비밀값이 없으면(포크 PR 등) 예전처럼 빌드마다 새 키로 서명하고 경고만 남깁니다.
+      - name: 고정 디버그 서명 키
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          WANT: '3C:04:F0:57:84:BF:0A:C8:D3:0A:0A:06:14:9A:B4:93:D0:D4:9F:68:F1:5D:A5:12:EF:ED:54:2B:16:58:7B:47'
+        run: |
+          set -euo pipefail
+          if [ -z "${KS:-}" ]; then
+            echo "::warning::DEBUG_KEYSTORE_B64 비밀값이 없어 이 빌드는 매번 다른 키로 서명됩니다 — 깔린 앱 위에 업데이트되지 않습니다"
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KS" | base64 -d > "$HOME/.android/debug.keystore"
+          got=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey 2>/dev/null | sed -n 's/^[[:space:]]*SHA256: //p')
+          if [ "$got" != "$WANT" ]; then
+            echo "::error::DEBUG_KEYSTORE_B64 의 지문이 다릅니다 (받은 값: ${got:-읽지 못함})"; exit 1
+          fi
+          echo "고정 서명 키 사용 · SHA256 ${got:0:11}…"
+
       - name: 빌드
         working-directory: android
         run: gradle assembleDebug --stacktrace
