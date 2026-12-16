@@ -1121,7 +1121,7 @@ html.big body{zoom:1.18;}
     var r = {v:2, t:(logAt || Date.now()), lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
     if(logAt){ var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++; st.logs.splice(ix, 0, r); }   // 시계가 본 지난 시각 — 최근 순 목록의 제자리에
     else st.logs.unshift(r);
-    save(); if(logWid){ wAnswerId(logWid, "yes"); logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
+    save(); if(logWid){ var wa = r.slip ? "yes" : "no"; if(!wAnswerId(logWid, wa)) wOwed[logWid] = wa;   /* 「결국 피웠어요」를 끄고 저장했으면 「아니에요」로 */ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
     resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
   };
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
@@ -1868,7 +1868,13 @@ html.big body{zoom:1.18;}
   // 후보·답은 이 기기의 smokefree.watch.v1 에만 (기록 키와 따로 · 서버·연구 파일에 넣지 않음 · 「모든 기록 지우기」에서 함께 지움).
   // 시계 앱(또는 안드로이드 셸)은 window.onWatchCandidate({t, n}) 로 후보를, window.onWatchSamples([{t, ax, ay, az}, …]) 로 가속도를 넘긴다 (t 는 epoch ms).
   var logAt = null, logSim = false, logWid = null, wDet = null, wRetry = [];   // logSim: 가상 시계 시험에서 연 기록 — 저장하지 않는다 (#125 Codex)
-  function wLoad(){ var W = window.WatchSense; if(!W) return null; try{ return W.clean(JSON.parse(localStorage.getItem(WKEY))); }catch(e){ return W.clean(null); } }
+  var wOwed = {};   /* 기록은 저장됐는데 답을 못 남긴 물음 — 읽을 때마다 답을 얹고 다시 쓰기를 시도해, 같은 물음으로 기록이 두 번 생기지 않게 (Codex) */
+  function wLoad(){
+    var W = window.WatchSense; if(!W) return null; var s;
+    try{ s = W.clean(JSON.parse(localStorage.getItem(WKEY))); }catch(e){ s = W.clean(null); }
+    var ids = wOwed ? Object.keys(wOwed) : []; if(ids.length){   /* 처음 그릴 때는 아직 정해지지 않았을 수 있다 */ ids.forEach(function(id){ s = W.answer(s, id, wOwed[id], Date.now()); }); try{ localStorage.setItem(WKEY, JSON.stringify(s)); wOwed = {}; }catch(e){} }
+    return s;
+  }
   function wSave(s){ try{ localStorage.setItem(WKEY, JSON.stringify(s)); return true; }catch(e){ return false; } }
   function hm(t){ var d = new Date(t), h = d.getHours(); return (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + ("0"+d.getMinutes()).slice(-2); }
   function renderWatch(){

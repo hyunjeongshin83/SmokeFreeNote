@@ -87,8 +87,8 @@
   /* 백업 합치기 — 이 기기의 켜기 설정은 그대로, 물음·답은 id 로 합친다 */
   function merge(state, other) {
     var s = clean(state), o = clean(other), have = {};
-    s.items.forEach(function (x) { have[x.id] = 1; });
-    o.items.forEach(function (x) { if (!have[x.id]) s.items.push(x); });
+    s.items.forEach(function (x) { have[x.id] = x; });
+    o.items.forEach(function (x) { var h = have[x.id]; if (!h) s.items.push(x); else if (!h.ans && x.ans) { h.ans = x.ans; h.ansAt = x.ansAt; } });   // 이 기기에서 답하지 않은 물음은 백업의 답을 받는다
     s.items = trim(s.items); return s;
   }
   return { merge: merge, KEY: "smokefree.watch.v1", clean: clean, add: add, answer: answer, pending: pending, stats: stats, rows: rows, demo: demo, NEAR: NEAR, AGE: AGE, MAX: MAX };

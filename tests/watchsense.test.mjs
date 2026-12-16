@@ -68,3 +68,10 @@ test("백업 합치기: 켜기 설정은 이 기기 것, 물음·답은 id 로 �
   const b = S.answer(S.add({ on: true }, { t: T0 + H }, T0 + H).state, "w" + (T0 + H), "no", T0 + H);
   const m = S.merge(a, b); assert.equal(m.on, false); assert.equal(m.items.length, 2); assert.equal(m.items[1].ans, "no");
 });
+
+test("백업 합치기: 이 기기에서 답하지 않은 물음은 백업의 답을 받는다", () => {
+  const here = S.add({ on: true }, { t: T0 }, T0).state;
+  const bak = S.answer(here, "w" + T0, "yes", T0 + 1000);
+  const m = S.merge(here, bak); assert.equal(m.items[0].ans, "yes");
+  assert.equal(S.merge(bak, S.answer(here, "w" + T0, "no", T0)).items[0].ans, "yes", "이미 답한 것은 그대로");
+});
