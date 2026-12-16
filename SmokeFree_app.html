@@ -1914,6 +1914,7 @@ html.big body{zoom:1.18;}
   };
   $("w_demo").onclick = function(){
     var W = window.WatchSense, G = window.WristGesture; if(!W || !G) return;
+    if(!st.start){ toast("먼저 「시작하기」에서 시작일을 정하면 가상 시계를 시험해 볼 수 있어요"); return; }   /* 물음 카드는 시작한 뒤에만 보여서, 그 전에 만들면 「위 물음」이 보이지 않는다 */
     var now = Date.now(), r = G.run(W.demo(now - 120000)), c = r.candidates[0];
     if(!c){ toast("가상 시계에서 손 움직임을 찾지 못했어요"); return; }
     var a = W.add(wLoad(), {t: c.t, n: c.n, src: "sim"}, now);
