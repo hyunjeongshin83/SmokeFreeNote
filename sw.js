@@ -1,6 +1,6 @@
 /* 금연노트 서비스워커 — 오프라인에서도 열리도록 캐시 */
-const CACHE="smokefree-v33";   // v33: healthqr.js (건강검진 QR 1단계) · v32: research.js 사진(labPhotos · 기본 꺼짐) · v31: today.js (오늘 한눈에 · 이 폰에서 되는 것) · v30: research.js 에 auto_record 칸 (코드북 3) · v29: research.js 가 IRB 번호 없이는 켜지지 않게 바뀜 (옛 사본이 오프라인에 남지 않게) · v28: 상담자 화면 pro/ 그래프 (#83)
-const ASSETS=["index.html","SmokeFree_app.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-512-maskable.png","apple-touch-icon.png","favicon-32.png","vendor/qrcodejs-1.0.0.min.js","research-config.js","research.js","iqos-ble.js","coach.js","today.js","healthqr.js"];
+const CACHE="smokefree-v34";   // v34: wristgesture.js · watchsense.js (시계 물음) · v33: healthqr.js (건강검진 QR 1단계) · v32: research.js 사진(labPhotos · 기본 꺼짐) · v31: today.js (오늘 한눈에 · 이 폰에서 되는 것) · v30: research.js 에 auto_record 칸 (코드북 3) · v29: research.js 가 IRB 번호 없이는 켜지지 않게 바뀜 (옛 사본이 오프라인에 남지 않게) · v28: 상담자 화면 pro/ 그래프 (#83)
+const ASSETS=["index.html","SmokeFree_app.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-512-maskable.png","apple-touch-icon.png","favicon-32.png","vendor/qrcodejs-1.0.0.min.js","research-config.js","research.js","iqos-ble.js","coach.js","today.js","healthqr.js","wristgesture.js","watchsense.js"];
 
 const own=(req)=>caches.open(CACHE).then(c=>c.match(req));   // 같은 주소의 다른 앱 캐시는 읽지 않는다
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS).then(()=>c.add("pro/index.html").catch(()=>{}))).then(()=>self.skipWaiting())  /* 상담자 화면은 안드로이드 앱 묶음에 없어서 못 받아도 설치는 계속 */);});
@@ -17,7 +17,7 @@ self.addEventListener("fetch",e=>{
   }
   // 화면이 부르는 코드(research.js · coach.js · iqos-ble.js): **네트워크 우선 + 매번 서버에 최신 여부 확인**, 오프라인일 때만 캐시 (캐시 우선이면 옛 코드가 새 화면과 섞임 —
   // 새 화면이 옛 coach.js 의 없는 함수를 불러 통계가 통째로 안 그려진 적이 있음, Codex #80 P1).
-  if(/\/(research|coach|iqos-ble|today|healthqr)\.js$/.test(u.pathname)){
+  if(/\/(research|coach|iqos-ble|today|healthqr|wristgesture|watchsense)\.js$/.test(u.pathname)){
     // 서버가 오류(404·500)로 답하면 그 응답을 캐시에 넣지 않고, 캐시에 있는 좋은 사본을 씁니다 (#113 리뷰)
     e.respondWith(fetch(req,{cache:"no-cache"}).then(r=>{ if(!r.ok) return own(req).then(h=>h||r); const c=r.clone();caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{});return r;}).catch(()=>own(req)));
     return;

@@ -20,6 +20,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -40,6 +41,9 @@ import java.io.File
  *   readHealth()       이미 권한이 있으면 읽어서 같은 콜백으로
  *   canPickPhoto()     이 셸이 <input type=file> 사진 선택기(카메라·갤러리)를 띄울 수 있는지 (2026-12 추가)
  *   clearPhotoCache()  카메라 원본(cache/photos)을 지움 — 웹 화면이 사진을 메모리로 읽은 직후 부름
+ *   shareFiles(json)   [{name, mime, text}] 글자 파일을 앱 캐시(cache/share)에 만들고 휴대폰 공유 창을 엶 — 약사·의사·보건소에 보내기 (2026-12 추가).
+ *                      받는 곳은 사람이 공유 창에서 고릅니다. 앱이 저절로 보내지 않습니다.
+ *   clearShareCache()  그 사본(cache/share)을 지움 — 「모든 기록 지우기」에서 부름. 앱을 새로 열 때도 지웁니다.
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -70,6 +74,39 @@ class MainActivity : ComponentActivity() {
     }
 
     /* 카메라 원본(EXIF 포함)을 지웁니다 — 웹 화면이 다 읽었을 때(Native.clearPhotoCache) · 취소 · 앱을 새로 열 때 · 앱을 닫을 때 (#113 Codex) */
+    /* 공유 창 — 웹 화면의 「약사·의사·보건소에 보내기」가 만든 요약 CSV·기록 JSON 을 cache/share 에 쓰고 ACTION_SEND_MULTIPLE 로 엽니다.
+       파일 이름은 글자·숫자·.-_ 만, 한 번에 4개 · 파일마다 5MB 까지. 앞서 만든 공유 파일은 지우고 새로 씁니다. */
+    private fun shareFiles(json: String) {
+        fun done(ok: Boolean, why: String) { web.evaluateJavascript("window.onNativeShare && window.onNativeShare($ok, \"$why\")", null) }
+        val arr = try { JSONArray(json) } catch (_: Exception) { done(false, "bad"); return }
+        val dir = File(cacheDir, "share").apply { mkdirs() }
+        try { dir.listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
+        val uris = ArrayList<Uri>()
+        for (i in 0 until minOf(arr.length(), 4)) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name").replace(Regex("""[^\p{L}\p{N}._-]"""), "_").take(80)
+            val text = o.optString("text")
+            if (text.length > 5_000_000) { done(false, "big"); return }   // 한 파일이라도 못 넣으면 나머지만 보내지 않는다 (#125 Sourcery)
+            if (name.isBlank() || name.startsWith(".")) { done(false, "bad"); return }
+            val f = File(dir, name)
+            try { f.writeText(text, Charsets.UTF_8) } catch (_: Exception) { done(false, "write"); return }
+            uris.add(FileProvider.getUriForFile(this, "$packageName.photos", f))
+        }
+        if (uris.isEmpty()) { done(false, "bad"); return }
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putExtra(Intent.EXTRA_SUBJECT, "금연노트 기록")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { startActivity(Intent.createChooser(send, "보낼 곳 고르기")); done(true, "") } catch (_: Exception) { done(false, "chooser") }
+    }
+
+    /* 공유 창에 넘겼던 요약·기록 사본(cache/share)을 지웁니다 — 「모든 기록 지우기」 · 앱을 새로 열 때 (#125 Codex) */
+    private fun clearShareCache() {
+        try { File(cacheDir, "share").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
+    }
+
     private fun clearPhotoCache() {
         try { File(cacheDir, "photos").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
     }
@@ -119,7 +156,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
         // 새로 열 때만 지난번에 남은 카메라 원본을 지웁니다. 다시 만들어지는 중이면(카메라가 열려 있던 사이) 찍던 사진을 지우지 않습니다
-        if (savedInstanceState == null) clearPhotoCache()
+        if (savedInstanceState == null) { clearPhotoCache(); clearShareCache() }
         else savedInstanceState.getString("cameraFile")?.let { cameraFile = File(it) }
 
         val loader = WebViewAssetLoader.Builder()
@@ -184,6 +221,8 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun healthAvailable(): Boolean = health.isAvailable()
         @JavascriptInterface fun canPickPhoto(): Boolean = true
         @JavascriptInterface fun clearPhotoCache() { this@MainActivity.clearPhotoCache() }
+        @JavascriptInterface fun shareFiles(json: String) { runOnUiThread { this@MainActivity.shareFiles(json) } }
+        @JavascriptInterface fun clearShareCache() { this@MainActivity.clearShareCache() }
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {

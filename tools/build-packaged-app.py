@@ -24,7 +24,9 @@ FILES = [("SmokeFree_app.html", "index.html"), ("SmokeFree_app.html", "SmokeFree
          ("iqos-ble.js", "iqos-ble.js"),
          ("coach.js", "coach.js"),
          ("today.js", "today.js"),
-         ("healthqr.js", "healthqr.js")]
+         ("healthqr.js", "healthqr.js"),
+         ("wristgesture.js", "wristgesture.js"),
+         ("watchsense.js", "watchsense.js")]
 DEST = ROOT / "android" / "app" / "src" / "main" / "assets"
 
 

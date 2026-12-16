@@ -287,7 +287,7 @@ html.big body{zoom:1.18;}
       <button class="btn" id="st_go" style="margin-top:6px">시작하기</button>
       <a class="btn ghost" href="#pro" data-go="pro" id="st_pro" style="margin-top:9px;text-decoration:none;justify-content:center">약사·상담자와 함께 보기</a>
     </div>
-    <div class="card"><div class="sect">안심하세요</div><p class="sub" id="st_safe" style="margin-top:0">기록은 이 기기에만 저장돼요. 앱이 서버로 보내지 않아요. (글꼴만 외부에서 받아요)</p></div>
+    <div class="card"><div class="sect">안심하세요</div><p class="sub" id="st_safe" style="margin-top:0">기록은 이 기기에 저장돼요. 연구 참여를 직접 켜지 않으면 저절로 기기 밖으로 나가지 않아요. 파일 보내기는 직접 고른 곳으로만 가요. (글꼴만 외부에서 받아요)</p></div>
     <p class="disc">금연노트는 금연을 돕는 기록장이며 진료를 대신하지 않아요. 금연상담전화 1544-9030</p>
   </section>
 
@@ -333,6 +333,12 @@ html.big body{zoom:1.18;}
       <div class="sect">다음 건강 회복</div>
       <div class="next"><div class="ic"><svg aria-hidden="true" focusable="false"><use href="#i-health"/></svg></div><div style="flex:1"><div class="t" id="h_next_t" style="font-weight:800;color:var(--g6);font-size:0.8125rem"></div><div id="h_next_d" style="font-size:0.9688rem;color:var(--ink);line-height:1.4"></div></div></div>
       <div class="bar"><i id="h_bar" style="width:0%"></i></div>
+    </div>
+    <div class="card" id="w_card" hidden>
+      <div class="sect">시계가 물어봐요</div>
+      <p id="w_q" style="margin:0;line-height:1.5"></p>
+      <p class="disc" style="text-align:left">시계는 손 움직임만 봐요. 판정이 아니고, 「피웠어요」라고 답한 것만 기록돼요.</p>
+      <div class="row2" style="margin-top:8px"><button class="btn ghost" id="w_no">아니에요</button><button class="btn" id="w_yes">피웠어요 · 기록하기</button></div>
     </div>
     <button class="btn sos" id="h_sos"><svg aria-hidden="true" focusable="false"><use href="#i-timer"/></svg>지금 담배가 당겨요</button>
     <div class="card" id="mn_todo">
@@ -380,6 +386,7 @@ html.big body{zoom:1.18;}
     <div class="card">
       <div class="title">흡연 욕구 기록</div>
       <p class="sub">언제, 왜 담배가 당겼는지 적어 두면 나만의 위험 상황을 알 수 있어요.</p>
+      <p class="sub" id="l_at" role="status" hidden></p>
       <p class="sub" id="l_hnb" hidden>피운 스틱 수를 세어 아래 측정값(주간 사용량)에 적어 주세요. 기기 화면의 남은 횟수는 사용량이 아니에요.</p>
       <div style="margin-top:14px">
         <div class="fld"><label id="l_lv_lb">얼마나 당겼나요?</label><div class="chips" id="l_lv" role="group" aria-labelledby="l_lv_lb"></div></div>
@@ -427,7 +434,7 @@ html.big body{zoom:1.18;}
     </div>
     <div class="card" id="ph_card">
       <div class="title" style="font-size:1.375rem">사진·바코드로 남기기</div>
-      <p class="sub" id="ph_desc">무엇을 먹거나 피웠는지 사진을 찍어 두면, 사진에 찍힌 <b>촬영 시각</b>으로 기록돼요. 바코드가 보이면 번호도 읽어 와요. 사진은 이 기기에만 남고 서버로 가지 않으며 내보내기에도 들어가지 않아요.</p>
+      <p class="sub" id="ph_desc">무엇을 먹거나 피웠는지 사진을 찍어 두면, 사진에 찍힌 <b>촬영 시각</b>으로 기록돼요. 바코드가 보이면 번호도 읽어 와요. 사진은 이 기기에 남고, 연구 참여에서 「사진도 보내기」를 켜지 않으면 밖으로 나가지 않아요. 내보내기에도 들어가지 않아요.</p>
       <input type="file" id="ph_file" accept="image/*" capture="environment" style="display:none">
       <button class="btn ghost" id="ph_btn">사진 찍기·고르기</button>
       <div id="ph_form" style="display:none">
@@ -599,7 +606,10 @@ html.big body{zoom:1.18;}
       <ul class="dev" style="margin-top:8px">
         <li><span class="st md">손으로</span><div>궐련형·액상 전자담배 앱의 주간 사용량<small>아이코스 · 릴 · JUUL2 앱은 블루투스로 퍼프 수를 세지만, 다른 앱에 내주는 통로가 없어요. 기록 탭에 옮겨 적으세요.</small></div></li>
         <li><span class="st md">손으로</span><div>날숨 일산화탄소(CO)<small>보건소 금연클리닉의 측정기 값을 기록 탭에 적으세요. 개인용 블루투스 CO 측정기도 제조사 앱에서만 읽혀요.</small></div></li>
-        <li><span class="st no">아직</span><div>스마트워치 흡연 동작 감지<small>연구용(StopWatch · Sense2Quit)은 있지만 시계 앱을 따로 만들어야 해요. 배터리 문제도 남아 있어요.</small></div></li>
+        <li id="w_help"><span class="st md">시험</span><div>스마트워치 손 움직임으로 묻기<small>시계가 담배를 입에 가져가는 듯한 손 움직임을 보내면, 메인에서 「방금 피우셨나요?」 하고 한 번 물어요. 「피웠어요」라고 답한 것만 그 시각으로 기록돼요. 시계 앱은 아직 만드는 중이라, 지금은 가상 시계로 흐름을 시험해 볼 수 있어요. 손 움직임과 답은 이 기기에만 남아요.</small>
+          <label class="chk" style="margin-top:6px"><input type="checkbox" id="w_on"> 시계가 보내면 물어보기</label>
+          <button class="btn ghost" id="w_demo" style="margin-top:6px">가상 시계로 시험해 보기</button>
+          <div class="sub" id="w_cnt"></div></div></li>
         <li><span class="st no">없음</span><div>삼성 헬스 · 애플 건강의 흡연 기록<small>두 플랫폼 모두 흡연·니코틴 항목이 없어요.</small></div></li>
         <li><span class="st ok">지금</span><div>QR · NFC 스티커로 한 번에 기록<small>전자담배 밑에 스티커를 붙여 두고, 쓸 때마다 폰 카메라로 QR 을 비추거나 NFC 스티커에 폰을 대면 「사용 1회」가 적혀요. 기록은 이 폰에만 남아요.</small>
           <div class="fld" style="margin-top:8px"><label for="q_name">기기 이름</label><input type="text" id="q_name" maxlength="20" placeholder="예: 내 전자담배"></div>
@@ -655,6 +665,7 @@ html.big body{zoom:1.18;}
       <div class="stat"><b id="p_held">—</b><span>참은 비율</span></div>
       <div class="stat"><b id="p_dry">0일</b><span>금연 일수</span></div>
     </div>
+    <div class="card full" id="p_watch_card" style="display:none"><div class="sect">시계가 물어본 것</div><p class="sub" id="p_watch" style="margin-top:0"></p></div>
     <div class="card"><div class="sect">어떤 상황에서 당겼나요</div><ol class="rank" id="p_trig"></ol></div>
     <div class="card"><div class="sect">그때 기분은요</div><ol class="rank" id="p_mood"></ol></div>
     <div class="card full">
@@ -664,7 +675,7 @@ html.big body{zoom:1.18;}
       </div>
       <button class="btn" id="p_share" style="margin-top:9px;width:100%">약사·의사·보건소에 보내기</button>
       <p class="pro-note" id="p_share_note">보내기는 요약 파일과 함께 상담자 화면에서 여는 기록 파일(앱에 적은 기록 전체 · 「나의 이유」 포함)을 보내요. 받는 사람은 휴대폰 공유 창(카카오톡·메일 등)에서 직접 골라 주세요. 앱이 저절로 보내지는 않아요.</p>
-      <p class="pro-note" id="p_note">요약 CSV 에는 이름·연락처가 없고 날짜와 시간대, 세기·기분·상황·대처만 들어가요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요. 결과를 해석하는 일은 약사·상담자와 함께 해 주세요.</p>
+      <p class="pro-note" id="p_note">요약 CSV 에는 이름·연락처가 없고 날짜와 시간대, 세기·기분·상황·대처, 시계가 물은 때와 답만 들어가요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요. 결과를 해석하는 일은 약사·상담자와 함께 해 주세요.</p>
       <button class="btn ghost" id="p_back" style="margin-top:9px">뒤로</button>
     </div>
   </section>
@@ -703,9 +714,12 @@ html.big body{zoom:1.18;}
 <script src="coach.js"></script>
 <script src="today.js"></script>
 <script src="healthqr.js"></script>
+<script src="wristgesture.js"></script>
+<script src="watchsense.js"></script>
 <script>
 (function(){
   var KEY = "smokefree.v1";
+  var WKEY = "smokefree.watch.v1";   // 시계 물음 (watchsense.js) — 기록 키와 따로. 처음 그리기 전에 정해 둔다
   var PACK = 20, MIN_PER_CIG = 11;
   var MILESTONES = [
     [20*60, "20분", "심장 박동과 혈압이 안정되기 시작해요."],
@@ -859,6 +873,7 @@ html.big body{zoom:1.18;}
     if(v==="start") $("st_go").textContent = st.start ? "메인으로" : "시작하기";
     noStartCard(v);
     if(v==="health"){ renderTimeline(); renderHq(); }   // 백업을 불러오거나 다른 탭이 바꾼 검진 값도 화면에 맞춘다
+    if(v!=="log" && logAt) wLeaveLog();   // 시계가 본 시각은 이번 기록 화면에서만 쓴다   // 시계가 본 시각은 이번 기록 화면에서만 쓴다
     if(v==="log"){ renderLogs(); renderMedia(); tDateSync(); $("l_hnb").hidden = st.kind !== "hnb"; }
     if(v==="help"){ renderProfile(); renderNotif(); renderDevices(); renderResearch(); renderCoachHistory(); }
     if(v==="stats") renderStats();
@@ -1102,9 +1117,14 @@ html.big body{zoom:1.18;}
   $("l_save").onclick = function(){
     if(!pick.lv) return toast("얼마나 당겼는지 골라 주세요");
     if(!pick.mood) return toast("그때 기분을 골라 주세요");
-    var r = {v:2, t:Date.now(), lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
-    st.logs.unshift(r);
-    save(); resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
+    if(logWid){ var wsNow = wLoad(), wIt = null; if(wsNow) wsNow.items.forEach(function(x){ if(x.id === logWid) wIt = x; }); if(!wIt || wIt.ans){ wLeaveLog(); renderWatch(); toast("이 시계 물음은 다른 화면에서 이미 답했어요"); return; } }   /* 다른 탭이 먼저 저장했으면 같은 일을 두 번 적지 않는다 (Codex) */
+    if(logAt && logSim){ wAnswerId(logWid, "yes"); wLeaveLog(); renderWatch(); toast("가상 시계 시험이라 기록에는 남기지 않았어요"); return; }   // 시험 답이 통계·상담 파일·연구 파일에 섞이지 않게
+    var r = {v:2, t:(logAt || Date.now()), lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
+    if(logAt){ var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++; st.logs.splice(ix, 0, r); }   // 시계가 본 지난 시각 — 최근 순 목록의 제자리에
+    else st.logs.unshift(r);
+    if(logWid && !save()){ var k = st.logs.indexOf(r); if(k >= 0) st.logs.splice(k, 1); toast("기록을 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요"); return; }   /* 기록이 남지 않았으면 물음을 소모하지 않고 칸도 그대로 둔다 (Codex) */
+    if(!logWid) save(); if(logWid){ var wa = r.slip ? "yes" : "no"; if(!wAnswerId(logWid, wa)) wOwed[logWid] = wa;   /* 「결국 피웠어요」를 끄고 저장했으면 「아니에요」로 */ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
+    resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
   };
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
   function renderLogs(){
@@ -1194,6 +1214,7 @@ html.big body{zoom:1.18;}
   }
   function refreshHome(){ if($("v-home").classList.contains("on")) renderMain(); }   // 메인이 열려 있는 채로 기록이 바뀌면 그 자리에서 다시 그린다
   function renderMain(){
+    renderWatch();   // 시계 물음 (watchsense.js)
     renderMed();   // 다른 탭·자정·가져오기 뒤에도 오늘의 약 칸이 지금 기록을 보이게 (#79 리뷰)
     var logs = Array.isArray(st.logs) ? st.logs : [], today = dkey(Date.now());
     var done = logs.some(function(l){ return dkey(l.t) === today; });
@@ -1538,24 +1559,37 @@ html.big body{zoom:1.18;}
     var p = proSummary();
     $("p_days").textContent = p.days+"일"; $("p_urge").textContent = p.urge+"건"; $("p_held").textContent = p.held; $("p_dry").textContent = p.dry+"일";
     proRank("p_trig", "trig"); proRank("p_mood", "mood");
+    var ws = wLoad(), wk = ws && window.WatchSense.stats(ws);
+    $("p_watch_card").style.display = wk && wk.asked ? "" : "none";
+    if(wk && wk.asked) $("p_watch").textContent = "시계가 손 움직임을 보고 "+wk.asked+"번 물었어요. 피웠다고 "+wk.yes+"번, 아니라고 "+wk.no+"번 답했고, "+wk.open+"번은 답하지 않았어요. 손 움직임만 본 것이라 판정이 아니에요.";
   }
   function csvCell(v){ var t = String(v == null ? "" : v).replace(/\r?\n/g, " "); if(/^[\s\x00-\x1f]*[=+\-@]/.test(t)) t = "'"+t;  return '"'+t.replace(/"/g,'""')+'"'; }
   function latest(){ try{ if(pullOthers()) setTimeout(rerender, 0); }catch(e){} }   // 파일을 만들기 전에 다른 탭이 막 저장한 것까지 합친다 (#87 Sourcery)
   function fdate(){ return dkey(Date.now()); }   // 기기 로컬 날짜 — toISOString 은 UTC 라 한국 0~9시에 하루 전 날짜가 붙었다 (#230 VN-230-1)
-  function summaryCsv(){
-    var r = proSummary().rows(), out = ["날짜,시간대,구분,세기,기분,상황,대처"];
+  function summaryCsvText(){
+    var r = proSummary().rows(), out = ["날짜,시간대,구분,세기,기분,상황,대처,시계 답"];   // 시계 답은 맨 끝 칸 따로 (#125 Sourcery)
     cleanMedlog(st.medlog).forEach(function(m){ r.push({ t: m.t, kind: "약", lv: "", mood: "", trig: [medLabel(m)], cope: [] }); });   // 약 종류·용량 (상황 칸에 「니코틴 패치 21mg」처럼)
+    var ws = wLoad(); if(ws) window.WatchSense.rows(ws).forEach(function(w){ r.push({ t: w.t, kind: "시계 물음", lv: "", mood: "", trig: [], cope: [], watch: w.ans }); });   // 시계가 물은 때와 답 (가상 시계는 빼고)
     r.sort(function(a,b){ return a.t - b.t; }).forEach(function(x){ var d = new Date(x.t);
-      out.push([d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2), d.getHours()+"시대", x.kind, x.lv || "", x.mood || "", x.trig.join(" / "), x.cope.join(" / ")].map(csvCell).join(",")); });
-    return new Blob(["\ufeff"+out.join("\r\n")], {type:"text/csv;charset=utf-8"});
+      out.push([d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2), d.getHours()+"시대", x.kind, x.lv || "", x.mood || "", x.trig.join(" / "), x.cope.join(" / "), x.watch || ""].map(csvCell).join(",")); });
+    return out.join("\r\n");
   }
-  function backupJson(){ return new Blob([JSON.stringify({app:"smokefree", v:2, exported:new Date().toISOString(), data:st}, null, 1)], {type:"application/json"}); }
+  function summaryCsv(){ return new Blob(["\ufeff"+summaryCsvText()], {type:"text/csv;charset=utf-8"}); }
+  function backupJsonText(){ var o = {app:"smokefree", v:2, exported:new Date().toISOString(), data:st}, ws = wLoad(); if(ws && ws.items.length) o.watch = ws; return JSON.stringify(o, null, 1); }   // 시계 물음·답은 data 밖 watch 칸에 (기록 키 모양은 그대로)
+  function backupJson(){ return new Blob([backupJsonText()], {type:"application/json"}); }
   function dl(blob, name){ var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 60000); }   // 브라우저가 내려받기를 늦게 시작해도 주소가 먼저 지워지지 않게 1분 둔다
   $("p_csv").onclick = function(){ latest(); dl(summaryCsv(), "금연노트-요약-"+fdate()+".csv"); toast("이름 없는 요약 파일로 내보냈어요"); };
   // 보내기 (VN-218-4 가 · 대표님 결정 2026-11-11) — 휴대폰 공유 창으로 환자가 받는 사람을 직접 고른다. 앱이 어디로도 자동으로 보내지 않는다.
   // 요약 CSV(이름 없음) + 상담자 화면(pro/)에서 여는 기록 파일(JSON). 공유를 못 하는 기기는 두 파일을 내려받는다.
+  function nativeShare(){ var N = window.Native; return !!(N && typeof N.shareFiles === "function"); }
   $("p_share").onclick = function(){
     latest(); var d = fdate(), files;
+    if(nativeShare()){   // 안드로이드 앱 — 셸이 파일을 앱 캐시에 만들고 공유 창을 연다. 받는 곳은 사람이 고른다
+      window.onNativeShare = function(ok, why){ if(!ok) toast(why === "big" ? "기록이 너무 커서 보내지 못했어요. 웹(브라우저)에서 [전체 백업]으로 받아 주세요" : "보내지 못했어요. 잠시 뒤 다시 눌러 주세요"); };   /* 셸이 파일을 못 만들거나 공유 창을 못 열면 알려 준다 (#125 Sourcery) */
+      try{ window.Native.shareFiles(JSON.stringify([{name:"금연노트-요약-"+d+".csv", mime:"text/csv", text:"\ufeff"+summaryCsvText()}, {name:"금연노트-"+d+".json", mime:"application/json", text:backupJsonText()}])); }
+      catch(e){ toast("보내지 못했어요. 앱을 최신으로 바꿔 주세요"); }
+      return;
+    }
     try{ files = [new File([summaryCsv()], "금연노트-요약-"+d+".csv", {type:"text/csv"}), new File([backupJson()], "금연노트-"+d+".json", {type:"application/json"})]; }catch(e){ files = null; }
     var data = files && { files: files, title: "금연노트 기록", text: "금연노트 기록이에요. .json 파일은 상담자용 요약 화면(hyunjeongshin83.github.io/SmokeFreeNote/pro/)에서 열면 그래프로 보여요." };
     if(data && navigator.canShare && navigator.share && navigator.canShare(data)){
@@ -1567,13 +1601,15 @@ html.big body{zoom:1.18;}
   };
   $("p_bak").onclick = function(){ $("p_export").click(); };
   // 안드로이드 셸 WebView 에는 blob 내려받기를 받는 쪽(DownloadListener·저장 다리)이 없어 파일이 만들어지지 않는다 (PR #34 Codex P1) — 셸에서는 단추를 숨기고 화면으로 보여 준다
-  if(window.Native){ $("p_csv").parentNode.style.display = "none"; $("p_share").style.display = "none"; $("p_share_note").style.display = "none"; $("p_export").style.display = "none"; $("p_note").textContent = "이 화면을 상담 때 그대로 보여 주세요. 파일로 내보내기는 웹(브라우저)에서 할 수 있어요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요."; }
+  if(window.Native && nativeShare()){ $("p_csv").parentNode.style.display = "none"; $("p_export").style.display = "none"; $("p_note").textContent = "「약사·의사·보건소에 보내기」를 누르면 요약 파일(이름 없음)과 기록 파일을 카카오톡·메일 등에서 직접 골라 보내요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요."; }   // 공유 다리가 있는 셸 (2026-12 셸부터)
+  else if(window.Native){ $("p_csv").parentNode.style.display = "none"; $("p_share").style.display = "none"; $("p_share_note").style.display = "none"; $("p_export").style.display = "none"; $("p_note").textContent = "이 화면을 상담 때 그대로 보여 주세요. 파일로 내보내기는 웹(브라우저)에서 할 수 있어요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요."; }
   var proFrom = null;
   $("p_back").onclick = function(){ show(proFrom || (st.start ? "help" : "start")); };
   Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function(a){ a.addEventListener("click", function(e){ e.preventDefault(); var on = document.querySelector(".view.on"); proFrom = on ? on.id.slice(2) : null; show(a.dataset.go); }); });
 
   // 기기 연결 안내 · 보기 · 데이터
   function renderDevices(){
+    renderWatchHelp();
     $("d_ble").textContent = ("bluetooth" in navigator) ? "이 폰은 블루투스 연결(Web Bluetooth)을 지원해요. 그래도 전자담배·CO 측정기는 제조사 앱만 읽을 수 있어 아래처럼 손으로 옮겨 적어요." : "이 브라우저는 블루투스 연결을 지원하지 않아요 (아이폰 Safari 등). 아래처럼 손으로 옮겨 적으면 돼요.";
     $("p_big").checked = !!st.big;
     // 이 폰에서 자동으로 되는 것 (today.js caps) — 지원 여부만 보고 기기를 찾지는 않는다
@@ -1689,7 +1725,8 @@ html.big body{zoom:1.18;}
           var nseen = {}; (st.notif.log||[]).forEach(function(x){ nseen[x.t]=1; });
           st.notif.log = (st.notif.log||[]).concat(d.notif.log.filter(function(x){ if(!x || !x.t || nseen[x.t]) return false; nseen[x.t]=1; return true; })).sort(function(a,b){ return a.t-b.t; }).slice(-100);
         }
-        if(!save()){ st = JSON.parse(snap); toast("저장하지 못해 가져오기를 취소했어요. 저장 공간을 확인해 주세요"); $("p_file").value = ""; return; }   // 저장이 안 됐으면 사진도 지우지 않는다
+        if(!save()){ st = JSON.parse(snap); toast("저장하지 못해 가져오기를 취소했어요. 저장 공간을 확인해 주세요"); $("p_file").value = ""; return; }
+        try{ if(j.watch && window.WatchSense){ wSave(window.WatchSense.merge(wLoad(), j.watch)); renderWatch(); } }catch(e){}   /* 시계 물음·답도 합친다 (켜기 설정은 이 기기 것) */   // 저장이 안 됐으면 사진도 지우지 않는다
         gone.forEach(function(m){ mTx("readwrite", function(x){ return x.delete(m.id); }).catch(function(){}); });   // 200건을 넘어 밀려난 사진은 저장이 끝난 뒤에 지운다
         renderLogs(); renderQrList(); renderHq(); toast("기록 "+added+"건을 가져왔어요");
       }catch(e){ toast("금연노트 파일이 아니에요"); }
@@ -1700,7 +1737,7 @@ html.big body{zoom:1.18;}
   $("p_wipe").onclick = function(){
     if(!confirm("모든 기록과 설정을 지울까요? 되돌릴 수 없어요.")) return;
     if(!confirm("정말 지울까요? 먼저 내보내기를 해 두는 것이 좋아요.")) return;
-    var done = function(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY+".corrupt"); localStorage.removeItem("smokefree.coach.v1"); }catch(e){} try{ if(window.Research) window.Research.reset(); else localStorage.removeItem("smokefree.research.v1"); }catch(e){} location.reload(); };   // 연구 참여 동의·번호도 함께 지운다 — 다시 켜려면 처음부터 동의
+    var done = function(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY+".corrupt"); localStorage.removeItem("smokefree.coach.v1"); localStorage.removeItem("smokefree.watch.v1"); }catch(e){} try{ if(window.Native && typeof window.Native.clearShareCache === "function") window.Native.clearShareCache(); }catch(e){} /* 셸 공유 창에 넘겼던 사본도 (#125 Codex) */ try{ if(window.Research) window.Research.reset(); else localStorage.removeItem("smokefree.research.v1"); }catch(e){} location.reload(); };   // 연구 참여 동의·번호도 함께 지운다 — 다시 켜려면 처음부터 동의
     mTx("readwrite", function(x){ return x.clear(); }).then(done, function(){ toast("사진을 지우지 못해 기록을 그대로 두었어요. 다시 시도해 주세요"); });   // 사진 보관소(IndexedDB)가 비워진 뒤에만 기록을 지운다 — 안 그러면 앱에서 못 지우는 사진이 남는다   // 보존해 둔 깨진 원문도 함께 (VN-116-3 Codex)
   };
 
@@ -1829,9 +1866,82 @@ html.big body{zoom:1.18;}
     if(v === "home" || v === "log" || v === "stats" || v === "health" || v === "pro") show(v, true);
     else if(v === "help"){ var ae = document.activeElement; if(!(ae && $("v-help").contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))){ renderProfile(); renderNotif(); renderDevices(); } }   // 도움 화면은 입력 중이 아닐 때만 새로 채운다
   }
+  // 시계 물음 (watchsense.js · wristgesture.js) — 시계가 손 움직임 후보를 보내면 메인에서 한 번 묻고, 「피웠어요」만 그 시각으로 기록한다.
+  // 후보·답은 이 기기의 smokefree.watch.v1 에만 (기록 키와 따로 · 서버·연구 파일에 넣지 않음 · 「모든 기록 지우기」에서 함께 지움).
+  // 시계 앱(또는 안드로이드 셸)은 window.onWatchCandidate({t, n}) 로 후보를, window.onWatchSamples([{t, ax, ay, az}, …]) 로 가속도를 넘긴다 (t 는 epoch ms).
+  var logAt = null, logSim = false, logWid = null, wDet = null, wRetry = [];   // logSim: 가상 시계 시험에서 연 기록 — 저장하지 않는다 (#125 Codex)
+  var wOwed = {};   /* 기록은 저장됐는데 답을 못 남긴 물음 — 읽을 때마다 답을 얹고 다시 쓰기를 시도해, 같은 물음으로 기록이 두 번 생기지 않게 (Codex) */
+  function wLoad(){
+    var W = window.WatchSense; if(!W) return null; var s;
+    try{ s = W.clean(JSON.parse(localStorage.getItem(WKEY))); }catch(e){ s = W.clean(null); }
+    var ids = wOwed ? Object.keys(wOwed) : []; if(ids.length){   /* 처음 그릴 때는 아직 정해지지 않았을 수 있다 */ ids.forEach(function(id){ s = W.answer(s, id, wOwed[id], Date.now()); }); try{ localStorage.setItem(WKEY, JSON.stringify(s)); wOwed = {}; }catch(e){} }
+    return s;
+  }
+  function wSave(s){ try{ localStorage.setItem(WKEY, JSON.stringify(s)); return true; }catch(e){ return false; } }
+  function wHm(t){ var d = new Date(t), h = d.getHours(); return (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + ("0"+d.getMinutes()).slice(-2); }   /* 시계 물음 시각 — 알림의 hm()("HH:MM"→분)과 이름이 겹치지 않게 (Codex) */
+  function renderWatch(){
+    var card = $("w_card"), s = wLoad(), p = s && st.start ? window.WatchSense.pending(s, Date.now()) : null;
+    if(!p){ card.hidden = true; card.dataset.id = ""; return; }
+    card.hidden = false; card.dataset.id = p.id;
+    $("w_q").textContent = wHm(p.t) + "쯤 담배를 입에 가져가는 듯한 손 움직임이 있었어요. 피우셨다면 그 시각으로 기록해 둘까요?" + (p.src === "sim" ? " (가상 시계 시험)" : "");
+  }
+  function renderWatchHelp(){
+    var s = wLoad(); if(!s){ $("w_help").style.display = "none"; return; }
+    $("w_on").checked = s.on;
+    var k = window.WatchSense.stats(s);
+    $("w_cnt").textContent = k.asked ? "지금까지 시계가 "+k.asked+"번 물었고, 피웠다고 "+k.yes+"번 · 아니라고 "+k.no+"번 답했어요." : "";
+  }
+  function wAnswerId(id, ans){ var s = wLoad(); return !!s && wSave(window.WatchSense.answer(s, id, ans, Date.now())); }
+  /* 카드에 보이는 물음이 아직 물을 것인지 지금 저장된 상태로 다시 본다 — 다른 탭이 답했거나 12시간이 지났거나 물음을 껐으면 닫는다 */
+  function wCurrent(){
+    var s = wLoad(), id = $("w_card").dataset.id, p = s && st.start ? window.WatchSense.pending(s, Date.now()) : null;
+    if(!p || p.id !== id){ renderWatch(); toast("이 물음은 이미 답했거나 시간이 지났어요"); return null; }
+    return p;
+  }
+  function wLeaveLog(){ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; resetForm(); }   /* 시계로 연 기록을 저장하지 않고 떠나면 그 칸을 비운다 — 물음은 답하지 않은 채로 남아 메인에서 다시 물음 */
+  $("w_no").onclick = function(){ var p = wCurrent(); if(!p) return; if(!wAnswerId(p.id, "no")){ toast("답을 저장하지 못했어요. 저장 공간을 확인해 주세요"); return; } renderWatch(); toast("알려 주셔서 고마워요"); };
+  $("w_yes").onclick = function(){
+    var p = wCurrent(); if(!p) return;
+    show("log"); resetForm();   /* 앞서 적다 만 칸이 이 기록에 섞이지 않게 */
+    logAt = p.t; logSim = p.src === "sim"; logWid = p.id; $("l_slip").checked = true;
+    $("l_at").textContent = logSim ? "가상 시계 시험이에요. 골라 보고 「기록하기」를 눌러도 기록에는 남지 않아요." : "시계가 본 시각("+wHm(p.t)+")으로 남겨요. 그때 얼마나 당겼는지와 기분을 골라 주세요. 괜찮아요, 이번 시도는 계속돼요."; $("l_at").hidden = false;
+  };
+  $("w_on").onchange = function(){
+    var s = wLoad(), el = this; if(!s) return; s.on = el.checked;
+    if(!wSave(s)){ el.checked = !el.checked; toast("설정을 저장하지 못했어요"); return; }
+    if(!s.on){ wDet = null; wRetry = []; }
+    renderWatch(); toast(s.on ? "시계가 손 움직임을 보내면 메인에서 물어볼게요" : "시계 물음을 껐어요");
+  };
+  $("w_demo").onclick = function(){
+    var W = window.WatchSense, G = window.WristGesture; if(!W || !G) return;
+    var now = Date.now(), r = G.run(W.demo(now - 120000)), c = r.candidates[0];
+    if(!c){ toast("가상 시계에서 손 움직임을 찾지 못했어요"); return; }
+    var a = W.add(wLoad(), {t: c.t, n: c.n, src: "sim"}, now);
+    if(a.item && !wSave(a.state)){ toast("저장하지 못했어요"); return; }
+    show("home");
+    if(a.item) toast("가상 시계가 손 움직임 "+r.count+"번을 보냈어요. 위 물음에 답해 보세요");
+    else toast(W.pending(wLoad(), now) ? "방금 가상 시계가 보낸 물음이 메인에 있어요" : "가상 시계 시험은 10분에 한 번 할 수 있어요");
+  };
+  /* 후보 하나 받기 — "ok" 물음을 만듦 · "skip" 받지 않음(꺼짐·중복·오래됨) · "fail" 저장 실패(다음에 다시) */
+  function wAdd(c, src){
+    var W = window.WatchSense; if(!W || !c || !st.start) return "skip";
+    var a = W.add(wLoad(), {t: c.t, n: c.n, src: src}, Date.now());
+    if(!a.item) return "skip"; if(!wSave(a.state)) return "fail";
+    renderWatch(); return "ok";
+  }
+  window.onWatchCandidate = function(c){ return wAdd(c, "watch") === "ok"; };
+  window.onWatchSamples = function(arr){
+    var G = window.WristGesture, s = wLoad(); if(!G || !s || !s.on || !Array.isArray(arr)) return 0;
+    if(!wDet) wDet = G.create();
+    var n = 0, keep = [];
+    wRetry.forEach(function(c){ var r = wAdd(c, "watch"); if(r === "ok") n++; else if(r === "fail") keep.push(c); }); wRetry = keep;   /* 저장 공간이 없어 못 남긴 후보는 다음 묶음 때 다시 */
+    for(var i = 0; i < arr.length; i++){ var c = wDet.push(arr[i]); if(!c) continue; var r = wAdd(c, "watch"); if(r === "ok") n++; else if(r === "fail" && wRetry.length < 20) wRetry.push(c); }
+    return n;
+  };
   window.addEventListener("storage", function(e){
     if(e.key === null || (e.key === KEY && e.newValue === null)){ location.reload(); return; }   // 다른 탭에서 모든 기록을 지웠으면 이 탭의 낡은 기록이 되살아나지 않게 다시 연다
     if(e.key === KEY && pullOthers()) rerender();
+    if(e.key === WKEY){ renderWatch(); if(navCur === "help") renderWatchHelp(); if(navCur === "pro") renderPro(); }   // 다른 탭이 답하거나 껐으면 같은 물음을 두 번 묻지 않게
   });
   document.addEventListener("visibilitychange", function(){ if(!document.hidden && pullOthers()) rerender(); });
   // 진입(스플래시) 화면 — 열 때마다 보이고(1.6초, 움직임 줄이기면 0.9초) 넘어갑니다. 아무 곳이나 누르거나 Enter·Esc·Space 로도 건너뜁니다.
