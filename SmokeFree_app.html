@@ -1897,7 +1897,7 @@ html.big body{zoom:1.18;}
     var s = wLoad(), el = this; if(!s) return; s.on = el.checked;
     if(!wSave(s)){ el.checked = !el.checked; toast("설정을 저장하지 못했어요"); return; }
     if(!s.on) wDet = null;
-    toast(s.on ? "시계가 손 움직임을 보내면 메인에서 물어볼게요" : "시계 물음을 껐어요");
+    renderWatch(); toast(s.on ? "시계가 손 움직임을 보내면 메인에서 물어볼게요" : "시계 물음을 껐어요");
   };
   $("w_demo").onclick = function(){
     var W = window.WatchSense, G = window.WristGesture; if(!W || !G) return;

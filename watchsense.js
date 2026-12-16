@@ -44,10 +44,10 @@
     s.items.forEach(function (x) { if (x.id === id) { x.ans = ans; x.ansAt = now; } });
     return s;
   }
-  /* 지금 물을 것 — 답하지 않은 것 가운데 12시간이 안 지난 가장 오래된 것 */
+  /* 지금 물을 것 — 답하지 않은 것 가운데 12시간이 안 지난 가장 오래된 것. 물음을 끄면 이미 받은 시계 물음도 묻지 않는다(가상 시계는 시험용이라 그대로) */
   function pending(state, now) {
     var s = clean(state), p = null;
-    s.items.forEach(function (x) { if (!x.ans && now - x.t <= AGE && x.t <= now + 60000 && !p) p = x; });
+    s.items.forEach(function (x) { if (!x.ans && (s.on || x.src === "sim") && now - x.t <= AGE && x.t <= now + 60000 && !p) p = x; });
     return p;
   }
   /* 상담·클리닉용 숫자 — 가상 시계는 빼고 센다. open 은 답하지 않은 채 지난 물음 */

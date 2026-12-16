@@ -46,3 +46,12 @@ test("최근 200개만 남긴다", () => {
   let s = { on: true }; for (let i = 0; i < 230; i++) s = S.add(s, { t: T0 + i * H }, T0 + i * H).state;
   assert.equal(s.items.length, 200); assert.equal(s.items[0].t, T0 + 30 * H);
 });
+
+test("물음을 끄면 이미 받은 시계 물음도 메인에 띄우지 않고, 가상 시계는 그대로 묻는다", () => {
+  let s = S.add({ on: true }, { t: T0 }, T0).state;
+  assert.ok(S.pending(s, T0 + 1000));
+  s = { ...s, on: false };
+  assert.equal(S.pending(s, T0 + 1000), null);
+  s = S.add(s, { t: T0 + H, src: "sim" }, T0 + H).state;
+  assert.equal(S.pending(s, T0 + H).src, "sim");
+});
