@@ -873,7 +873,7 @@ html.big body{zoom:1.18;}
     if(v==="start") $("st_go").textContent = st.start ? "메인으로" : "시작하기";
     noStartCard(v);
     if(v==="health"){ renderTimeline(); renderHq(); }   // 백업을 불러오거나 다른 탭이 바꾼 검진 값도 화면에 맞춘다
-    if(v!=="log" && logAt){ logAt = null; logSim = false; $("l_at").hidden = true; }   // 시계가 본 시각은 이번 기록 화면에서만 쓴다
+    if(v!=="log" && logAt) wLeaveLog();   // 시계가 본 시각은 이번 기록 화면에서만 쓴다   // 시계가 본 시각은 이번 기록 화면에서만 쓴다
     if(v==="log"){ renderLogs(); renderMedia(); tDateSync(); $("l_hnb").hidden = st.kind !== "hnb"; }
     if(v==="help"){ renderProfile(); renderNotif(); renderDevices(); renderResearch(); renderCoachHistory(); }
     if(v==="stats") renderStats();
@@ -1117,11 +1117,12 @@ html.big body{zoom:1.18;}
   $("l_save").onclick = function(){
     if(!pick.lv) return toast("얼마나 당겼는지 골라 주세요");
     if(!pick.mood) return toast("그때 기분을 골라 주세요");
-    if(logAt && logSim){ logAt = null; logSim = false; $("l_at").hidden = true; resetForm(); toast("가상 시계 시험이라 기록에는 남기지 않았어요"); return; }   // 시험 답이 통계·상담 파일·연구 파일에 섞이지 않게
+    if(logAt && logSim){ wAnswerId(logWid, "yes"); wLeaveLog(); renderWatch(); toast("가상 시계 시험이라 기록에는 남기지 않았어요"); return; }   // 시험 답이 통계·상담 파일·연구 파일에 섞이지 않게
     var r = {v:2, t:(logAt || Date.now()), lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
-    if(logAt){ var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++; st.logs.splice(ix, 0, r); logAt = null; $("l_at").hidden = true; }   // 시계가 본 지난 시각 — 최근 순 목록의 제자리에
+    if(logAt){ var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++; st.logs.splice(ix, 0, r); }   // 시계가 본 지난 시각 — 최근 순 목록의 제자리에
     else st.logs.unshift(r);
-    save(); resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
+    save(); if(logWid){ wAnswerId(logWid, "yes"); logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
+    resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
   };
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
   function renderLogs(){
@@ -1564,15 +1565,15 @@ html.big body{zoom:1.18;}
   function latest(){ try{ if(pullOthers()) setTimeout(rerender, 0); }catch(e){} }   // 파일을 만들기 전에 다른 탭이 막 저장한 것까지 합친다 (#87 Sourcery)
   function fdate(){ return dkey(Date.now()); }   // 기기 로컬 날짜 — toISOString 은 UTC 라 한국 0~9시에 하루 전 날짜가 붙었다 (#230 VN-230-1)
   function summaryCsvText(){
-    var r = proSummary().rows(), out = ["날짜,시간대,구분,세기,기분,상황,대처"];
+    var r = proSummary().rows(), out = ["날짜,시간대,구분,세기,기분,상황,대처,시계 답"];   // 시계 답은 맨 끝 칸 따로 (#125 Sourcery)
     cleanMedlog(st.medlog).forEach(function(m){ r.push({ t: m.t, kind: "약", lv: "", mood: "", trig: [medLabel(m)], cope: [] }); });   // 약 종류·용량 (상황 칸에 「니코틴 패치 21mg」처럼)
-    var ws = wLoad(); if(ws) window.WatchSense.rows(ws).forEach(function(w){ r.push({ t: w.t, kind: "시계 물음", lv: "", mood: "", trig: [w.ans], cope: [] }); });   // 시계가 물은 때와 답 (가상 시계는 빼고)
+    var ws = wLoad(); if(ws) window.WatchSense.rows(ws).forEach(function(w){ r.push({ t: w.t, kind: "시계 물음", lv: "", mood: "", trig: [], cope: [], watch: w.ans }); });   // 시계가 물은 때와 답 (가상 시계는 빼고)
     r.sort(function(a,b){ return a.t - b.t; }).forEach(function(x){ var d = new Date(x.t);
-      out.push([d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2), d.getHours()+"시대", x.kind, x.lv || "", x.mood || "", x.trig.join(" / "), x.cope.join(" / ")].map(csvCell).join(",")); });
+      out.push([d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2), d.getHours()+"시대", x.kind, x.lv || "", x.mood || "", x.trig.join(" / "), x.cope.join(" / "), x.watch || ""].map(csvCell).join(",")); });
     return out.join("\r\n");
   }
   function summaryCsv(){ return new Blob(["\ufeff"+summaryCsvText()], {type:"text/csv;charset=utf-8"}); }
-  function backupJsonText(){ return JSON.stringify({app:"smokefree", v:2, exported:new Date().toISOString(), data:st}, null, 1); }
+  function backupJsonText(){ var o = {app:"smokefree", v:2, exported:new Date().toISOString(), data:st}, ws = wLoad(); if(ws && ws.items.length) o.watch = ws; return JSON.stringify(o, null, 1); }   // 시계 물음·답은 data 밖 watch 칸에 (기록 키 모양은 그대로)
   function backupJson(){ return new Blob([backupJsonText()], {type:"application/json"}); }
   function dl(blob, name){ var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 60000); }   // 브라우저가 내려받기를 늦게 시작해도 주소가 먼저 지워지지 않게 1분 둔다
   $("p_csv").onclick = function(){ latest(); dl(summaryCsv(), "금연노트-요약-"+fdate()+".csv"); toast("이름 없는 요약 파일로 내보냈어요"); };
@@ -1722,7 +1723,8 @@ html.big body{zoom:1.18;}
           var nseen = {}; (st.notif.log||[]).forEach(function(x){ nseen[x.t]=1; });
           st.notif.log = (st.notif.log||[]).concat(d.notif.log.filter(function(x){ if(!x || !x.t || nseen[x.t]) return false; nseen[x.t]=1; return true; })).sort(function(a,b){ return a.t-b.t; }).slice(-100);
         }
-        if(!save()){ st = JSON.parse(snap); toast("저장하지 못해 가져오기를 취소했어요. 저장 공간을 확인해 주세요"); $("p_file").value = ""; return; }   // 저장이 안 됐으면 사진도 지우지 않는다
+        if(!save()){ st = JSON.parse(snap); toast("저장하지 못해 가져오기를 취소했어요. 저장 공간을 확인해 주세요"); $("p_file").value = ""; return; }
+        try{ if(j.watch && window.WatchSense){ wSave(window.WatchSense.merge(wLoad(), j.watch)); renderWatch(); } }catch(e){}   /* 시계 물음·답도 합친다 (켜기 설정은 이 기기 것) */   // 저장이 안 됐으면 사진도 지우지 않는다
         gone.forEach(function(m){ mTx("readwrite", function(x){ return x.delete(m.id); }).catch(function(){}); });   // 200건을 넘어 밀려난 사진은 저장이 끝난 뒤에 지운다
         renderLogs(); renderQrList(); renderHq(); toast("기록 "+added+"건을 가져왔어요");
       }catch(e){ toast("금연노트 파일이 아니에요"); }
@@ -1865,7 +1867,7 @@ html.big body{zoom:1.18;}
   // 시계 물음 (watchsense.js · wristgesture.js) — 시계가 손 움직임 후보를 보내면 메인에서 한 번 묻고, 「피웠어요」만 그 시각으로 기록한다.
   // 후보·답은 이 기기의 smokefree.watch.v1 에만 (기록 키와 따로 · 서버·연구 파일에 넣지 않음 · 「모든 기록 지우기」에서 함께 지움).
   // 시계 앱(또는 안드로이드 셸)은 window.onWatchCandidate({t, n}) 로 후보를, window.onWatchSamples([{t, ax, ay, az}, …]) 로 가속도를 넘긴다 (t 는 epoch ms).
-  var logAt = null, logSim = false, wDet = null;   // logSim: 가상 시계 시험에서 연 기록 — 저장하지 않는다 (#125 Codex)
+  var logAt = null, logSim = false, logWid = null, wDet = null, wRetry = [];   // logSim: 가상 시계 시험에서 연 기록 — 저장하지 않는다 (#125 Codex)
   function wLoad(){ var W = window.WatchSense; if(!W) return null; try{ return W.clean(JSON.parse(localStorage.getItem(WKEY))); }catch(e){ return W.clean(null); } }
   function wSave(s){ try{ localStorage.setItem(WKEY, JSON.stringify(s)); return true; }catch(e){ return false; } }
   function hm(t){ var d = new Date(t), h = d.getHours(); return (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + ("0"+d.getMinutes()).slice(-2); }
@@ -1881,23 +1883,25 @@ html.big body{zoom:1.18;}
     var k = window.WatchSense.stats(s);
     $("w_cnt").textContent = k.asked ? "지금까지 시계가 "+k.asked+"번 물었고, 피웠다고 "+k.yes+"번 · 아니라고 "+k.no+"번 답했어요." : "";
   }
-  function wAnswer(ans){
-    var s = wLoad(), id = $("w_card").dataset.id, item = null; if(!s || !id) return null;
-    s.items.forEach(function(x){ if(x.id === id && !x.ans) item = x; });
-    if(!item){ renderWatch(); return null; }   // 다른 탭에서 이미 답했다
-    if(!wSave(window.WatchSense.answer(s, id, ans, Date.now()))){ toast("답을 저장하지 못했어요. 저장 공간을 확인해 주세요"); return null; }
-    renderWatch(); return item;
+  function wAnswerId(id, ans){ var s = wLoad(); return !!s && wSave(window.WatchSense.answer(s, id, ans, Date.now())); }
+  /* 카드에 보이는 물음이 아직 물을 것인지 지금 저장된 상태로 다시 본다 — 다른 탭이 답했거나 12시간이 지났거나 물음을 껐으면 닫는다 */
+  function wCurrent(){
+    var s = wLoad(), id = $("w_card").dataset.id, p = s && st.start ? window.WatchSense.pending(s, Date.now()) : null;
+    if(!p || p.id !== id){ renderWatch(); toast("이 물음은 이미 답했거나 시간이 지났어요"); return null; }
+    return p;
   }
-  $("w_no").onclick = function(){ if(wAnswer("no")) toast("알려 주셔서 고마워요"); };
+  function wLeaveLog(){ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; resetForm(); }   /* 시계로 연 기록을 저장하지 않고 떠나면 그 칸을 비운다 — 물음은 답하지 않은 채로 남아 메인에서 다시 물음 */
+  $("w_no").onclick = function(){ var p = wCurrent(); if(!p) return; if(!wAnswerId(p.id, "no")){ toast("답을 저장하지 못했어요. 저장 공간을 확인해 주세요"); return; } renderWatch(); toast("알려 주셔서 고마워요"); };
   $("w_yes").onclick = function(){
-    var it = wAnswer("yes"); if(!it) return;
-    show("log"); logAt = it.t; logSim = it.src === "sim"; $("l_slip").checked = true;
-    $("l_at").textContent = logSim ? "가상 시계 시험이에요. 골라 보고 「기록하기」를 눌러도 기록에는 남지 않아요." : "시계가 본 시각("+hm(it.t)+")으로 남겨요. 그때 얼마나 당겼는지와 기분을 골라 주세요. 괜찮아요, 이번 시도는 계속돼요."; $("l_at").hidden = false;
+    var p = wCurrent(); if(!p) return;
+    show("log"); resetForm();   /* 앞서 적다 만 칸이 이 기록에 섞이지 않게 */
+    logAt = p.t; logSim = p.src === "sim"; logWid = p.id; $("l_slip").checked = true;
+    $("l_at").textContent = logSim ? "가상 시계 시험이에요. 골라 보고 「기록하기」를 눌러도 기록에는 남지 않아요." : "시계가 본 시각("+hm(p.t)+")으로 남겨요. 그때 얼마나 당겼는지와 기분을 골라 주세요. 괜찮아요, 이번 시도는 계속돼요."; $("l_at").hidden = false;
   };
   $("w_on").onchange = function(){
     var s = wLoad(), el = this; if(!s) return; s.on = el.checked;
     if(!wSave(s)){ el.checked = !el.checked; toast("설정을 저장하지 못했어요"); return; }
-    if(!s.on) wDet = null;
+    if(!s.on){ wDet = null; wRetry = []; }
     renderWatch(); toast(s.on ? "시계가 손 움직임을 보내면 메인에서 물어볼게요" : "시계 물음을 껐어요");
   };
   $("w_demo").onclick = function(){
@@ -1907,18 +1911,23 @@ html.big body{zoom:1.18;}
     var a = W.add(wLoad(), {t: c.t, n: c.n, src: "sim"}, now);
     if(a.item && !wSave(a.state)){ toast("저장하지 못했어요"); return; }
     show("home");
-    toast(a.item ? "가상 시계가 손 움직임 "+r.count+"번을 보냈어요. 위 물음에 답해 보세요" : "방금 가상 시계가 보낸 물음이 메인에 있어요");
+    if(a.item) toast("가상 시계가 손 움직임 "+r.count+"번을 보냈어요. 위 물음에 답해 보세요");
+    else toast(W.pending(wLoad(), now) ? "방금 가상 시계가 보낸 물음이 메인에 있어요" : "가상 시계 시험은 10분에 한 번 할 수 있어요");
   };
-  window.onWatchCandidate = function(c){
-    var W = window.WatchSense; if(!W || !c) return false;
-    var a = W.add(wLoad(), {t: c.t, n: c.n, src: "watch"}, Date.now());
-    if(!a.item || !wSave(a.state)) return false;
-    renderWatch(); return true;
-  };
+  /* 후보 하나 받기 — "ok" 물음을 만듦 · "skip" 받지 않음(꺼짐·중복·오래됨) · "fail" 저장 실패(다음에 다시) */
+  function wAdd(c, src){
+    var W = window.WatchSense; if(!W || !c || !st.start) return "skip";
+    var a = W.add(wLoad(), {t: c.t, n: c.n, src: src}, Date.now());
+    if(!a.item) return "skip"; if(!wSave(a.state)) return "fail";
+    renderWatch(); return "ok";
+  }
+  window.onWatchCandidate = function(c){ return wAdd(c, "watch") === "ok"; };
   window.onWatchSamples = function(arr){
     var G = window.WristGesture, s = wLoad(); if(!G || !s || !s.on || !Array.isArray(arr)) return 0;
     if(!wDet) wDet = G.create();
-    var n = 0; for(var i = 0; i < arr.length && i < 20000; i++){ var c = wDet.push(arr[i]); if(c && window.onWatchCandidate(c)) n++; }
+    var n = 0, keep = [];
+    wRetry.forEach(function(c){ var r = wAdd(c, "watch"); if(r === "ok") n++; else if(r === "fail") keep.push(c); }); wRetry = keep;   /* 저장 공간이 없어 못 남긴 후보는 다음 묶음 때 다시 */
+    for(var i = 0; i < arr.length; i++){ var c = wDet.push(arr[i]); if(!c) continue; var r = wAdd(c, "watch"); if(r === "ok") n++; else if(r === "fail" && wRetry.length < 20) wRetry.push(c); }
     return n;
   };
   window.addEventListener("storage", function(e){

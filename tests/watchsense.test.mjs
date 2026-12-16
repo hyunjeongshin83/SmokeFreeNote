@@ -55,3 +55,16 @@ test("물음을 끄면 이미 받은 시계 물음도 메인에 띄우지 않고
   s = S.add(s, { t: T0 + H, src: "sim" }, T0 + H).state;
   assert.equal(S.pending(s, T0 + H).src, "sim");
 });
+
+test("12시간 지난 후보는 받지 않고, 가상 시계는 5개만 남겨 실제 물음을 밀어내지 않는다", () => {
+  assert.equal(S.add({ on: true }, { t: T0 }, T0 + 13 * H).item, null);
+  let s = { on: true }; for (let i = 0; i < 200; i++) s = S.add(s, { t: T0 + i * H }, T0 + i * H).state;
+  for (let i = 0; i < 20; i++) s = S.add(s, { t: T0 + 200 * H + i * H, src: "sim" }, T0 + 200 * H + i * H).state;
+  assert.equal(s.items.filter((x) => x.src !== "sim").length, 200); assert.equal(s.items.filter((x) => x.src === "sim").length, 5);
+});
+
+test("백업 합치기: 켜기 설정은 이 기기 것, 물음·답은 id 로 합침", () => {
+  const a = S.add({ on: false }, { t: T0, src: "sim" }, T0).state;
+  const b = S.answer(S.add({ on: true }, { t: T0 + H }, T0 + H).state, "w" + (T0 + H), "no", T0 + H);
+  const m = S.merge(a, b); assert.equal(m.on, false); assert.equal(m.items.length, 2); assert.equal(m.items[1].ans, "no");
+});

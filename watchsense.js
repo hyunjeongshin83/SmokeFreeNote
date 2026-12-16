@@ -20,12 +20,16 @@
     return { id: "w" + Math.round(t), t: Math.round(t), at: at === null ? Math.round(t) : Math.round(at), n: Math.max(0, Math.min(99, Math.round(num(x.n) || 0))),
       src: SRC[x.src] ? x.src : "watch", ans: ans, ansAt: ans ? (num(x.ansAt) || null) : null };
   }
+  /* 시간순 · 실제 시계는 최근 200개, 가상 시계(sim)는 최근 5개만 — 시험이 실제 물음을 밀어내지 않게 */
+  function trim(items) {
+    items.sort(function (a, b) { return a.t - b.t; });
+    var real = items.filter(function (x) { return x.src !== "sim"; }), sim = items.filter(function (x) { return x.src === "sim"; });
+    return real.slice(-MAX).concat(sim.slice(-5)).sort(function (a, b) { return a.t - b.t; });
+  }
   function clean(o) {
     var items = [], seen = {};
     ((o && Array.isArray(o.items)) ? o.items : []).forEach(function (x) { var c = cleanItem(x); if (c && !seen[c.id]) { seen[c.id] = 1; items.push(c); } });
-    items.sort(function (a, b) { return a.t - b.t; });
-    if (items.length > MAX) items = items.slice(-MAX);
-    return { v: 1, on: !!(o && o.on), items: items };
+    return { v: 1, on: !!(o && o.on), items: trim(items) };
   }
   /* 후보 하나를 받는다. 꺼져 있으면(on:false) 받지 않는다 — 가상 시계(sim)는 켜고 끄기와 상관없이 시험용으로 받는다.
    * 같은 흡연에서 나온 후보가 10분 안에 또 오면 새로 묻지 않는다. 돌려주는 item 이 null 이면 묻지 않은 것. */
@@ -33,9 +37,9 @@
     var s = clean(state), c = cleanItem({ t: cand && cand.t, at: now, n: cand && cand.n, src: cand && cand.src });
     if (!c) return { state: s, item: null };
     if (c.src !== "sim" && !s.on) return { state: s, item: null };
-    if (c.t > now + 60000) return { state: s, item: null };   // 미래 시각(시계 시간이 틀림)은 받지 않는다
+    if (c.t > now + 60000 || now - c.t > AGE) return { state: s, item: null };   // 미래 시각(시계 시간이 틀림)이나 12시간 지나 묻지 못할 것은 받지 않는다
     for (var i = 0; i < s.items.length; i++) { var o = s.items[i]; if (o.src === c.src && Math.abs(o.t - c.t) < NEAR) return { state: s, item: null }; }
-    s.items.push(c); s.items.sort(function (a, b) { return a.t - b.t; }); if (s.items.length > MAX) s.items = s.items.slice(-MAX);
+    s.items.push(c); s.items = trim(s.items);
     return { state: s, item: c };
   }
   function answer(state, id, ans, now) {
@@ -80,5 +84,12 @@
     }
     return out;
   }
-  return { KEY: "smokefree.watch.v1", clean: clean, add: add, answer: answer, pending: pending, stats: stats, rows: rows, demo: demo, NEAR: NEAR, AGE: AGE, MAX: MAX };
+  /* 백업 합치기 — 이 기기의 켜기 설정은 그대로, 물음·답은 id 로 합친다 */
+  function merge(state, other) {
+    var s = clean(state), o = clean(other), have = {};
+    s.items.forEach(function (x) { have[x.id] = 1; });
+    o.items.forEach(function (x) { if (!have[x.id]) s.items.push(x); });
+    s.items = trim(s.items); return s;
+  }
+  return { merge: merge, KEY: "smokefree.watch.v1", clean: clean, add: add, answer: answer, pending: pending, stats: stats, rows: rows, demo: demo, NEAR: NEAR, AGE: AGE, MAX: MAX };
 });
