@@ -1,0 +1,48 @@
+import test from "node:test"; import assert from "node:assert/strict"; import { createRequire } from "node:module";
+const req = createRequire(import.meta.url);
+const S = req("../watchsense.js"), W = req("../wristgesture.js");
+const H = 3600e3, T0 = 1.8e12;
+
+test("가상 시계: 담배를 입에 가져가는 동작 4번이 감지기에서 후보 하나가 된다", () => {
+  const r = W.run(S.demo(T0));
+  assert.equal(r.count, 4); assert.equal(r.candidates.length, 1); assert.ok(r.candidates[0].n >= 3);
+});
+
+test("꺼져 있으면 시계 후보는 받지 않고, 가상 시계(sim)는 시험용으로 받는다", () => {
+  assert.equal(S.add({ on: false }, { t: T0, n: 3, src: "watch" }, T0 + 1000).item, null);
+  assert.ok(S.add({ on: false }, { t: T0, n: 3, src: "sim" }, T0 + 1000).item);
+  assert.ok(S.add({ on: true }, { t: T0, n: 3, src: "watch" }, T0 + 1000).item);
+});
+
+test("10분 안의 같은 흡연은 한 번만 묻고, 미래 시각·이상한 값은 받지 않는다", () => {
+  let s = S.add({ on: true }, { t: T0, n: 3 }, T0).state;
+  assert.equal(S.add(s, { t: T0 + 5 * 60e3, n: 4 }, T0 + 6 * 60e3).item, null);
+  assert.ok(S.add(s, { t: T0 + 11 * 60e3, n: 3 }, T0 + 12 * 60e3).item);
+  assert.equal(S.add(s, { t: T0 + 3 * 60e3 + 2 * H, n: 3 }, T0).item, null, "미래");
+  assert.equal(S.add(s, { t: "x" }, T0).item, null);
+  assert.equal(S.clean({ items: [{ t: -1 }, null, "a", { t: T0, src: "evil", ans: "maybe" }] }).items[0].src, "watch");
+});
+
+test("물음: 답하지 않은 가장 오래된 것을 12시간까지 묻고, 답하면 다음으로 넘어간다", () => {
+  let s = { on: true };
+  s = S.add(s, { t: T0 }, T0).state; s = S.add(s, { t: T0 + H }, T0 + H).state;
+  assert.equal(S.pending(s, T0 + H).t, T0);
+  s = S.answer(s, "w" + T0, "yes", T0 + H);
+  assert.equal(S.pending(s, T0 + H).t, T0 + H);
+  assert.equal(S.pending(s, T0 + H + 13 * H), null, "12시간이 지나면 더 묻지 않음");
+  assert.equal(S.answer(s, "w" + (T0 + H), "maybe", T0).items[1].ans, null, "예·아니오만");
+});
+
+test("상담·클리닉 숫자와 CSV 줄에는 가상 시계가 빠진다", () => {
+  let s = { on: true };
+  s = S.add(s, { t: T0, src: "sim" }, T0).state;
+  s = S.add(s, { t: T0 + H }, T0 + H).state; s = S.add(s, { t: T0 + 2 * H }, T0 + 2 * H).state; s = S.add(s, { t: T0 + 3 * H }, T0 + 3 * H).state;
+  s = S.answer(s, "w" + (T0 + H), "yes", T0 + H); s = S.answer(s, "w" + (T0 + 2 * H), "no", T0 + 2 * H);
+  assert.deepEqual(S.stats(s), { asked: 3, yes: 1, no: 1, open: 1 });
+  assert.deepEqual(S.rows(s).map((r) => r.ans), ["피웠다고 답함", "아니라고 답함", "답하지 않음"]);
+});
+
+test("최근 200개만 남긴다", () => {
+  let s = { on: true }; for (let i = 0; i < 230; i++) s = S.add(s, { t: T0 + i * H }, T0 + i * H).state;
+  assert.equal(s.items.length, 200); assert.equal(s.items[0].t, T0 + 30 * H);
+});

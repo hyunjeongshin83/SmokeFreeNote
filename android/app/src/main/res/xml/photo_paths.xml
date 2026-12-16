@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 카메라 사진을 받는 앱 캐시 폴더 하나만 엽니다 (MainActivity.openChooser) -->
+<!-- 카메라 사진을 받는 앱 캐시 폴더(MainActivity.openChooser)와, 보내기 파일을 잠깐 두는 폴더(MainActivity.shareFiles)만 엽니다 -->
 <paths>
     <cache-path name="photos" path="photos/" />
+    <cache-path name="share" path="share/" />
 </paths>
