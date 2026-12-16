@@ -75,3 +75,12 @@ test("백업 합치기: 이 기기에서 답하지 않은 물음은 백업의 �
   const m = S.merge(here, bak); assert.equal(m.items[0].ans, "yes");
   assert.equal(S.merge(bak, S.answer(here, "w" + T0, "no", T0)).items[0].ans, "yes", "이미 답한 것은 그대로");
 });
+
+test("앱 화면: 시계 물음 함수가 알림의 hm() 같은 기존 함수 이름을 덮어쓰지 않는다", async () => {
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("../SmokeFree_app.html", import.meta.url), "utf8");
+  for (const name of ["hm", "wHm", "wLoad", "wSave", "wAdd", "renderWatch", "wLeaveLog", "wCurrent"]) {
+    const n = (html.match(new RegExp("function " + name + "\\(", "g")) || []).length;
+    assert.equal(n, 1, name + " 은 한 번만 정의");
+  }
+});
