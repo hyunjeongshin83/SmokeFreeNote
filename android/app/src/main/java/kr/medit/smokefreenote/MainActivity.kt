@@ -43,6 +43,7 @@ import java.io.File
  *   clearPhotoCache()  카메라 원본(cache/photos)을 지움 — 웹 화면이 사진을 메모리로 읽은 직후 부름
  *   shareFiles(json)   [{name, mime, text}] 글자 파일을 앱 캐시(cache/share)에 만들고 휴대폰 공유 창을 엶 — 약사·의사·보건소에 보내기 (2026-12 추가).
  *                      받는 곳은 사람이 공유 창에서 고릅니다. 앱이 저절로 보내지 않습니다.
+ *   clearShareCache()  그 사본(cache/share)을 지움 — 「모든 기록 지우기」에서 부름. 앱을 새로 열 때도 지웁니다.
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -99,6 +100,11 @@ class MainActivity : ComponentActivity() {
         try { startActivity(Intent.createChooser(send, "보낼 곳 고르기")) } catch (_: Exception) {}
     }
 
+    /* 공유 창에 넘겼던 요약·기록 사본(cache/share)을 지웁니다 — 「모든 기록 지우기」 · 앱을 새로 열 때 (#125 Codex) */
+    private fun clearShareCache() {
+        try { File(cacheDir, "share").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
+    }
+
     private fun clearPhotoCache() {
         try { File(cacheDir, "photos").listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
     }
@@ -148,7 +154,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
         // 새로 열 때만 지난번에 남은 카메라 원본을 지웁니다. 다시 만들어지는 중이면(카메라가 열려 있던 사이) 찍던 사진을 지우지 않습니다
-        if (savedInstanceState == null) clearPhotoCache()
+        if (savedInstanceState == null) { clearPhotoCache(); clearShareCache() }
         else savedInstanceState.getString("cameraFile")?.let { cameraFile = File(it) }
 
         val loader = WebViewAssetLoader.Builder()
@@ -214,6 +220,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun canPickPhoto(): Boolean = true
         @JavascriptInterface fun clearPhotoCache() { this@MainActivity.clearPhotoCache() }
         @JavascriptInterface fun shareFiles(json: String) { runOnUiThread { this@MainActivity.shareFiles(json) } }
+        @JavascriptInterface fun clearShareCache() { this@MainActivity.clearShareCache() }
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
