@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
         val uris = ArrayList<Uri>()
         for (i in 0 until minOf(arr.length(), 4)) {
             val o = arr.optJSONObject(i) ?: continue
-            val name = o.optString("name").replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(80)
+            val name = o.optString("name").replace(Regex("""[^\p{L}\p{N}._-]"""), "_").take(80)
             val text = o.optString("text")
             if (text.length > 5_000_000) { done(false, "big"); return }   // 한 파일이라도 못 넣으면 나머지만 보내지 않는다 (#125 Sourcery)
             if (name.isBlank() || name.startsWith(".")) { done(false, "bad"); return }
