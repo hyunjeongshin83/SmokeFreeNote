@@ -43,12 +43,15 @@ IQOS 보충(2026-11-09 · 검색 요약 · 원문 미대조 · VaccineNote-Park 
 
 | 기기 | 값 | 연결 | 우리 앱에서 |
 |---|---|---|---|
-| Bedfont iCOquit Smokerlyzer | 개인용 · 약 65달러 · 블루투스 | iCOquit 앱만 | ✗ 직접 못 읽음 |
+| Bedfont iCOquit Smokerlyzer | 개인용 · 약 65달러 · 블루투스 | iCOquit 앱 · 제조사 SDK(신청 필요) | SDK(iOS·Android)로만 가능 — 웹앱 불가 |
 | Pivot Breath Sensor | 개인용 · 블루투스 | Pivot 앱만 | ✗ |
+| Carrot Sense COBSS | 개인용 · 0~100 ppm · 블루투스 · FDA 510(k) K171408 | 공개 연동 정보 못 찾음 | ✗ (확인 못 함) |
+| Bedfont piCO+ | 병·의원용 · USB · PC 소프트웨어(COdata+) | 연동 API 못 찾음 | ✗ (확인 못 함) |
 | 보건소 금연클리닉 Smokerlyzer | 방문 때 측정 | — | ○ 값을 옮겨 적음 |
 
 - 기준: Smart-T 시험은 **CO 6 ppm 이하**를 비흡연으로 봤습니다 (JAMA Netw Open 2025 · https://doi.org/10.1001/jamanetworkopen.2025.26691). iCOquit 은 다른 측정기와 비교해 임상 적용 가능한 수준으로 평가됐습니다 (Drug Alcohol Depend 2023 · https://doi.org/10.1016/j.drugalcdep.2023.110956).
 - GATT 비공개라 Web Bluetooth 로 못 읽습니다.
+- 제조사 SDK 안내: https://www.bedfont.com/sdk/ (신청해야 합니다). iOS·Android 용이라는 것과 읽을 수 있는 항목(검사 시작·CO 값·배터리·펌웨어·사용 횟수)은 제3자 한 곳의 정보이며 원문은 열어 보지 못했습니다 — 신청 뒤 문서로 확인해야 합니다. COBSS·piCO+ 행도 제3자 정보입니다 (VaccineNote-Park #288).
 
 ## 5. 건강 플랫폼
 
