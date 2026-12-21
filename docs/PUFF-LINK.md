@@ -73,7 +73,7 @@ provider = { id, name, capabilities:{seq,duration,ringBuffer}, connect(), discon
 
 ## 7. 아이코스 퍼프 수 읽기 — 앱 본체에 연결 (2026-11-11 · 대표님 요청)
 
-대표님 요청(2026-11-11): 자신의 흡연 데이터를 읽도록 IQOS 센싱 코드를 금연노트에 넣기. 공개 역분석(okhsunrog/iqos, MIT)을 옮긴 프로토콜입니다.
+대표님 요청(2026-11-11): 앱 사용자의 흡연 데이터를 읽도록 IQOS 센싱 코드를 금연노트에 넣기. 공개 역분석(okhsunrog/iqos, MIT)을 옮긴 프로토콜입니다.
 
 | 파일 | 내용 |
 |---|---|
@@ -103,7 +103,7 @@ provider = { id, name, capabilities:{seq,duration,ringBuffer}, connect(), discon
 
 ## 셸에서 읽기 (2026-12-21 · 대표님 요청)
 
-대표님 요청(2026-12-21): 스마트워치를 차고 일루마를 쓰는 상태에서, 안드로이드 앱(셸)이 데이터를 모으게.
+대표님 요청(2026-12-21): 안드로이드 앱(셸)이 아이코스 퍼프 수를 블루투스로 모으게.
 앱 셸(WebView)에는 Web Bluetooth 가 없어서, 셸이 블루투스를 대신 맡고 웹 화면은 같은 코드를 씁니다.
 
 | 파일 | 내용 |
