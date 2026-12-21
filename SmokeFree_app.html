@@ -1676,7 +1676,7 @@ html.big body{zoom:1.18;}
   (function(){
     var N = window.Native; if(!N || typeof N.healthAvailable!=="function") return;
     $("d_health_row").style.display = "";
-    $("d_na_row").style.display = "";   // 금주노트는 안드로이드 앱 묶음(assets/na/)에만 있다 — 웹앱에서는 숨긴다
+    try{ fetch("na/NonAlcohol_app.html", {cache:"no-store"}).then(function(r){ if(r && r.ok) $("d_na_row").style.display = ""; }).catch(function(){}); }catch(e){}   // 금주노트가 앱 묶음(assets/na/)에 실제로 들어 있을 때만 보인다 — 웹앱·금주노트 없이 만든 앱에서는 숨긴다 (Codex #132)
     $("d_na").onclick = function(){ location.href = "na/NonAlcohol_app.html"; };
     // 시계 센서 값(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 있을 때만 덧붙입니다 — 숫자만, 판정 없음
     function watchPart(v){
