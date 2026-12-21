@@ -1416,13 +1416,16 @@ html.big body{zoom:1.18;}
   };
 
   // 아이코스 퍼프 수 읽기 (iqos-ble.js · 실험) — 연결해 있는 동안 늘어난 수를 「퍼프·스틱」 칸에 채울 뿐, 저장은 사용자가 측정값 저장을 눌러야 함.
-  // 안드로이드 앱 셸(WebView)·iOS 에는 Web Bluetooth 가 없어 이 칸은 보이지 않는다.
+  // iOS 에는 Web Bluetooth 가 없어 이 칸은 보이지 않는다. 안드로이드 앱 셸(WebView)은 셸의 네이티브 블루투스를 같은 모양으로 감싸 쓴다 (IqosBle.nativeBluetooth · 2026-12-21).
   var iqSum = 0, iq = null;
-  if(window.IqosBle && ("bluetooth" in navigator) && !window.Native){ $("iq_box").style.display = ""; }
+  var iqNative = !!(window.Native && window.Native.iqosAvailable && (function(){ try { return window.Native.iqosAvailable(); } catch(e){ return false; } })());
+  if(window.IqosBle && ((("bluetooth" in navigator) && !window.Native) || iqNative)){ $("iq_box").style.display = ""; }
+  var IQ_WHY = {notfound:"근처에서 아이코스를 찾지 못했어요. 기기를 켜 두고 다시 눌러 보세요.", off:"휴대폰 블루투스가 꺼져 있어요. 켜고 다시 눌러 보세요.", permission:"블루투스 권한을 허락하지 않아 읽지 못했어요. 손으로 옮겨 적어도 돼요."};
   $("iq_conn").onclick = function(){
     if(iq && iq.isConnected()){ iq.disconnect(); return; }
     var msg = $("iq_msg");
     iq = IqosBle.create({
+      bluetooth: iqNative ? IqosBle.nativeBluetooth(window.Native) : undefined,
       onLink: function(c){ $("iq_conn").textContent = c ? "읽기 끝내기" : "아이코스에서 퍼프 수 읽기 (실험)"; if(!c) msg.textContent = "연결이 끝났어요. 칸에 채운 값은 저장을 눌러야 기록돼요."; },
       onCount: function(cur, d){
         if(d){ iqSum += d; $("m_puff").value = iqSum; }
@@ -1430,9 +1433,10 @@ html.big body{zoom:1.18;}
       },
       onError: function(){ msg.textContent = "기기와 주고받지 못했어요. 다시 연결해 보세요."; }
     });
-    msg.textContent = "기기를 고르는 창이 떠요. 아이코스를 켜 두세요.";
+    msg.textContent = iqNative ? "근처의 아이코스를 찾고 있어요. 기기를 켜 두세요." : "기기를 고르는 창이 떠요. 아이코스를 켜 두세요.";
     iq.connect().catch(function(e){
-      msg.textContent = (e && e.name === "NotFoundError") ? "기기를 고르지 않았어요." : "연결하지 못했어요. 이 기기와 맞지 않을 수 있어요. 아래처럼 손으로 옮겨 적으면 돼요.";
+      var why = e && IQ_WHY[e.message];
+      msg.textContent = why ? why : (e && e.name === "NotFoundError") ? "기기를 고르지 않았어요." : "연결하지 못했어요. 이 기기와 맞지 않을 수 있어요. 아래처럼 손으로 옮겨 적으면 돼요.";
     });
   };
 
@@ -1610,7 +1614,7 @@ html.big body{zoom:1.18;}
   // 기기 연결 안내 · 보기 · 데이터
   function renderDevices(){
     renderWatchHelp();
-    $("d_ble").textContent = ("bluetooth" in navigator) ? "이 폰은 블루투스 연결(Web Bluetooth)을 지원해요. 그래도 전자담배·CO 측정기는 제조사 앱만 읽을 수 있어 아래처럼 손으로 옮겨 적어요." : "이 브라우저는 블루투스 연결을 지원하지 않아요 (아이폰 Safari 등). 아래처럼 손으로 옮겨 적으면 돼요.";
+    $("d_ble").textContent = (window.Native && typeof window.Native.iqosAvailable === "function") ? "이 앱은 아이코스 일루마의 퍼프 수를 블루투스로 읽어 볼 수 있어요 (실험 · 기록 탭 「측정값 적어 두기」). 다른 전자담배·CO 측정기는 아래처럼 손으로 옮겨 적어요." : ("bluetooth" in navigator) ? "이 폰은 블루투스 연결(Web Bluetooth)을 지원해요. 그래도 전자담배·CO 측정기는 제조사 앱만 읽을 수 있어 아래처럼 손으로 옮겨 적어요." : "이 브라우저는 블루투스 연결을 지원하지 않아요 (아이폰 Safari 등). 아래처럼 손으로 옮겨 적으면 돼요.";
     $("p_big").checked = !!st.big;
     // 이 폰에서 자동으로 되는 것 (today.js caps) — 지원 여부만 보고 기기를 찾지는 않는다
     var N = window.Native, cu = $("d_caps"), rows = [];

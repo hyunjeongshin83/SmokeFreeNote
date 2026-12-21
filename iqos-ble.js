@@ -4,7 +4,8 @@
  * **실기기로는 아직 확인하지 못했습니다.** 프레임 해석은 참조 저장소의 시험 값 3건으로만 확인했습니다 (tests/iqos-ble.test.mjs).
  * 기기는 「누적 퍼프 수(u16)」만 줍니다 — 퍼프 길이·세기는 없어서 니코틴 추정은 하지 않습니다.
  * 읽은 값은 이 기기 안에서만 쓰고 서버로 보내지 않습니다 (연구 참여를 켠 경우는 research.js 의 규칙을 따름).
- * 브라우저: https(또는 localhost) · 누르기 동작 · 크롬/엣지(안드로이드 포함)만. iOS 사파리·안드로이드 앱 셸(WebView)은 안 됩니다.
+ * 브라우저: https(또는 localhost) · 누르기 동작 · 크롬/엣지(안드로이드 포함). iOS 사파리는 안 됩니다.
+ * 안드로이드 앱 셸(WebView)에는 Web Bluetooth 가 없어, 셸의 네이티브 블루투스(Native.iqos*)를 nativeBluetooth() 로 같은 모양으로 감싸 씁니다 (2026-12-21).
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -86,5 +87,60 @@
       disconnect: function () { var d = dev; stop(); try { if (d && d.gatt && d.gatt.connected) d.gatt.disconnect(); } catch (e) {} if (connected) link(false); }
     };
   }
-  return { CORE_SERVICE: CORE_SERVICE, SCP_CHAR: SCP_CHAR, CMD_TELEMETRY: CMD_TELEMETRY, parseFrame: parseFrame, delta: delta, create: create };
+  /* 안드로이드 셸의 네이티브 블루투스를 Web Bluetooth 모양으로 감쌉니다 — 위 create({ bluetooth }) 가 그대로 씁니다.
+   * nat: window.Native (iqosConnect · iqosPoll · iqosDisconnect). 셸은 근처의 아이코스 하나에만 붙고,
+   * 쓰기는 「퍼프 수 읽기」 명령 하나만 보냅니다 — 다른 바이트를 쓰려 하면 여기서 거절합니다.
+   * 셸은 hub.__iqosNative(사건, 값) 으로 알립니다: ready · value(16진 문자열) · link("0" 끊김) · error(notfound · off · permission · …) */
+  function nativeBluetooth(nat, hub) {
+    hub = hub || (typeof window !== "undefined" ? window : {});
+    var pending = null, connected = false, chrL = [], devL = [];
+    function hexBytes(h) { h = String(h || ""); if (!/^([0-9a-f]{2})*$/i.test(h)) return new Uint8Array(0); var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
+    function same(b) { b = b && b.buffer ? new Uint8Array(b.buffer, b.byteOffset || 0, b.byteLength) : new Uint8Array(b || []); if (b.length !== CMD_TELEMETRY.length) return false; for (var i = 0; i < b.length; i++) if (b[i] !== CMD_TELEMETRY[i]) return false; return true; }
+    function off(list, f) { var i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }
+    var chr = {
+      addEventListener: function (t, f) { if (t === "characteristicvaluechanged") chrL.push(f); },
+      removeEventListener: function (t, f) { off(chrL, f); },
+      startNotifications: function () { return Promise.resolve(chr); },
+      writeValue: function (b) {
+        if (!same(b)) return Promise.reject(new Error("only_telemetry"));
+        var ok = false; try { ok = !!nat.iqosPoll(); } catch (e) {}
+        return ok ? Promise.resolve() : Promise.reject(new Error("write"));
+      }
+    };
+    var svc = { getCharacteristic: function (u) { return u === SCP_CHAR ? Promise.resolve(chr) : Promise.reject(new Error("no_characteristic")); } };
+    var server = { getPrimaryService: function (u) { return u === CORE_SERVICE ? Promise.resolve(svc) : Promise.reject(new Error("no_service")); } };
+    var dev = {
+      addEventListener: function (t, f) { if (t === "gattserverdisconnected") devL.push(f); },
+      removeEventListener: function (t, f) { off(devL, f); },
+      gatt: {
+        get connected() { return connected; },
+        connect: function () { return connected ? Promise.resolve(server) : Promise.reject(new Error("not_connected")); },
+        disconnect: function () { connected = false; try { nat.iqosDisconnect(); } catch (e) {} }
+      }
+    };
+    hub.__iqosNative = function (ev, data) {
+      if (ev === "ready") {
+        connected = true;
+        if (pending) { var p = pending; pending = null; p.ok(dev); }
+      } else if (ev === "value") {
+        if (!connected) return;
+        var v = new DataView(hexBytes(data).buffer);
+        chrL.slice().forEach(function (f) { try { f({ target: { value: v } }); } catch (e) {} });
+      } else if (ev === "link" || ev === "error") {
+        var was = connected; connected = false;
+        if (pending) { var q = pending; pending = null; var err = new Error(ev === "error" ? String(data || "error") : "disconnected"); err.name = data === "notfound" ? "NotFoundError" : "NetworkError"; q.no(err); }
+        else if (was) devL.slice().forEach(function (f) { try { f(); } catch (e) {} });
+      }
+    };
+    return {
+      requestDevice: function () {
+        return new Promise(function (ok, no) {
+          if (pending) { no(new Error("busy")); return; }
+          pending = { ok: ok, no: no };
+          try { nat.iqosConnect(); } catch (e) { pending = null; no(e); }
+        });
+      }
+    };
+  }
+  return { CORE_SERVICE: CORE_SERVICE, SCP_CHAR: SCP_CHAR, CMD_TELEMETRY: CMD_TELEMETRY, parseFrame: parseFrame, delta: delta, create: create, nativeBluetooth: nativeBluetooth };
 });
