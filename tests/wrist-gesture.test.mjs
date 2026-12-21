@@ -41,3 +41,11 @@ test("손목 동작: 시계를 반대로 차도(x 축 뒤집힘) 흡연을 잡�
     assert.equal(both.gestures.length, orig.gestures.length, "두 방향이 같은 동작을 두 번 세지 않음 · seed " + seed);
   }
 });
+
+test("두 방향: 반대 방향으로 내려 쉬는 동작이 끼어도 한 방향의 동작 이음이 끊기지 않는다 (Codex NonAlcoholNote#45)", () => {
+  const s = [], rad = (d) => d * Math.PI / 180; let t = 0;
+  const seg = (from, to, secs) => { for (let k = 0; k < secs * 50; k++) { const a = from + (to - from) * k / (secs * 50); s.push({ t, ax: 9.81 * Math.sin(rad(a)), ay: 0, az: 9.81 * Math.cos(rad(a)) }); t += 20; } };
+  seg(-70, -70, 4); for (let r = 0; r < 6; r++) { seg(-70, 70, 1); seg(70, 70, 4); seg(70, -70, 1); seg(-70, -70, 4); }
+  assert.ok(W.run(s, { dir: 1 }).candidates.length >= 1, "한 방향");
+  assert.ok(W.run(s).candidates.length >= 1, "두 방향(기본)도 후보가 나온다");
+});

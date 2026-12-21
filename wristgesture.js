@@ -49,7 +49,7 @@
     var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (opt) Object.keys(opt).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(DEF, k) && isFinite(+opt[k])) o[k] = +opt[k]; });   // 자기 칸만 · 숫자만
     var gx = 0, gy = 0, gz = G, inited = false, lastT = null;
     var dirs = o.dir > 0 ? [1] : o.dir < 0 ? [-1] : [1, -1];   // dir: 1 · -1 · 0(두 방향 · 기본)
-    var ms = dirs.map(function (sg) { return machine(o, sg); });
+    var ms = dirs.map(function (sg) { return { m: machine(o, sg), seq: [] }; });   // seq: 방향마다 따로 잇는 동작 (두 방향을 섞어 이으면 반대 방향 동작이 간격을 깨뜨림)
     var gestures = [], total = 0, lastCand = -Infinity, out = [];
 
     function elevOf() { var n = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; return Math.asin(Math.max(-1, Math.min(1, gx / n))) * 180 / Math.PI; }
@@ -58,21 +58,22 @@
       var t = +s.t, ax = +s.ax, ay = +s.ay, az = +s.az;
       if (!isFinite(t) || !isFinite(ax) || !isFinite(ay) || !isFinite(az)) return null;
       if (lastT !== null && t <= lastT) return null;   // 시간이 거꾸로 가거나 같은 표본은 버린다
-      if (lastT !== null && t - lastT > 1000) { inited = false; gestures = []; ms.forEach(function (m) { m.reset(); }); }   // 1초 넘게 끊기면 처음부터 (끊기 전 동작과 잇지 않는다)
+      if (lastT !== null && t - lastT > 1000) { inited = false; gestures = []; ms.forEach(function (d) { d.m.reset(); d.seq = []; }); }   // 1초 넘게 끊기면 처음부터 (끊기 전 동작과 잇지 않는다)
       lastT = t;
       if (!inited) { gx = ax; gy = ay; gz = az; inited = true; }
       else { var a = o.alpha; gx = a * gx + (1 - a) * ax; gy = a * gy + (1 - a) * ay; gz = a * gz + (1 - a) * az; }
-      var e = elevOf(), sec = t / 1000, cur = [ax, ay, az], got = null;
-      for (var j = 0; j < ms.length; j++) { var g1 = ms[j].step(e, sec, cur); if (g1 && !got) got = g1; }
-      if (got && gestures.length && got.t - gestures[gestures.length - 1].t < o.gapMin * 1000 / 2) got = null;   // 두 방향이 같은 동작을 함께 잡으면 하나로
-      if (got) { gestures.push(got); total++; }
-      if (got) {
-        var g = gestures, i = g.length - 1, n = 1;
+      var e = elevOf(), sec = t / 1000, cur = [ax, ay, az], cand = null;
+      for (var j = 0; j < ms.length; j++) {
+        var d = ms[j], got = d.m.step(e, sec, cur);
+        if (!got) continue;
+        d.seq.push(got); if (d.seq.length > 50) d.seq = d.seq.slice(-20);
+        var dup = false; for (var q = gestures.length - 1; q >= 0 && q >= gestures.length - 3; q--) if (d.seq.indexOf(gestures[q]) < 0 && Math.abs(got.t - gestures[q].t) < o.gapMin * 1000 / 2) dup = true;   // 다른 방향이 잡은 것과만 견줌
+        if (!dup) { gestures.push(got); total++; if (gestures.length > 50) gestures = gestures.slice(-20); }   // 두 방향이 같은 동작을 함께 잡으면 한 번만 셈
+        var g = d.seq, i = g.length - 1, n = 1;
         while (i > 0) { var gap = (g[i].t - g[i - 1].t) / 1000; if (gap < o.gapMin || gap > o.gapMax) break; n++; i--; }
-        if (g.length > 50) gestures = g.slice(-20);
-        if (n >= o.minCount && (t - lastCand) / 1000 >= o.cooldown) { lastCand = t; var c = { t: got.t, at: t, n: n }; out.push(c); if (out.length > 50) out.shift(); return c; }   // 쉬는 시간은 실제로 묻는 때(at) 기준 · 목록은 최근 50개만
+        if (!cand && n >= o.minCount && (t - lastCand) / 1000 >= o.cooldown) { lastCand = t; cand = { t: got.t, at: t, n: n }; out.push(cand); if (out.length > 50) out.shift(); }   // 쉬는 시간은 두 방향이 함께 씀 · 실제로 묻는 때(at) 기준 · 목록은 최근 50개만
       }
-      return null;
+      return cand;
     }
     return { push: push, candidates: function () { return out.slice(); }, gestures: function () { return gestures.slice(); }, count: function () { return total; }, opts: o };   // gestures() 는 최근 것만 · count() 는 지금까지 모두
   }
