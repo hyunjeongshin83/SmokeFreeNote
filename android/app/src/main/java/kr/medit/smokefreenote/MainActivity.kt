@@ -1,6 +1,9 @@
 package kr.medit.smokefreenote
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -44,6 +47,9 @@ import java.io.File
  *   shareFiles(json)   [{name, mime, text}] 글자 파일을 앱 캐시(cache/share)에 만들고 휴대폰 공유 창을 엶 — 약사·의사·보건소에 보내기 (2026-12 추가).
  *                      받는 곳은 사람이 공유 창에서 고릅니다. 앱이 저절로 보내지 않습니다.
  *   clearShareCache()  그 사본(cache/share)을 지움 — 「모든 기록 지우기」에서 부름. 앱을 새로 열 때도 지웁니다.
+ *   iqosAvailable() · iqosConnect() · iqosPoll() · iqosDisconnect()  아이코스 일루마 퍼프 수 읽기 (IqosBle.kt · 2026-12-21).
+ *                      WebView 에 Web Bluetooth 가 없어 셸이 대신 붙습니다. 결과는 window.__iqosNative(사건, 값) 으로 돌려줍니다.
+ *                      블루투스 권한은 사람이 「아이코스에서 퍼프 수 읽기」를 누를 때 처음 묻습니다.
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -52,6 +58,20 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
     private lateinit var health: HealthConnectManager
+    private lateinit var iqos: IqosBle
+
+    /* 블루투스 권한 — Android 12 이상은 찾기·연결(위치 아님), 11 이하는 OS 가 블루투스 찾기에 위치 권한을 요구합니다 */
+    private val blePerms: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+                else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    private val askBle = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res.isNotEmpty() && res.values.all { it }) iqos.connect() else iqosEmit("error", "permission")
+    }
+    private fun iqosEmit(ev: String, data: String) {
+        runOnUiThread {
+            if (this::web.isInitialized) web.evaluateJavascript("window.__iqosNative && window.__iqosNative(${JSONObject.quote(ev)}, ${JSONObject.quote(data)})", null)
+        }
+    }
 
     /* 사진 선택기 — 기록 탭 「사진·바코드로 남기기」의 <input type=file> 를 이 셸에서도 열어 줍니다.
        카메라로 찍은 사진은 앱 전용 캐시 폴더(cache/photos)에만 잠깐 두고, 웹 화면이 320px 썸네일로 다시 그려
@@ -155,6 +175,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
+        iqos = IqosBle(this) { ev, data -> iqosEmit(ev, data) }
         // 새로 열 때만 지난번에 남은 카메라 원본을 지웁니다. 다시 만들어지는 중이면(카메라가 열려 있던 사이) 찍던 사진을 지우지 않습니다
         if (savedInstanceState == null) { clearPhotoCache(); clearShareCache() }
         else savedInstanceState.getString("cameraFile")?.let { cameraFile = File(it) }
@@ -196,6 +217,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (isFinishing) clearPhotoCache()   // 앱을 닫을 때만 — 화면 회전 등으로 다시 만들어질 때는 남김
+        if (this::iqos.isInitialized) iqos.release()
         if (this::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.stopLoading()
@@ -223,6 +245,15 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun clearPhotoCache() { this@MainActivity.clearPhotoCache() }
         @JavascriptInterface fun shareFiles(json: String) { runOnUiThread { this@MainActivity.shareFiles(json) } }
         @JavascriptInterface fun clearShareCache() { this@MainActivity.clearShareCache() }
+        @JavascriptInterface fun iqosAvailable(): Boolean = iqos.available()
+        @JavascriptInterface fun iqosConnect() {
+            runOnUiThread {
+                if (blePerms.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) iqos.connect()
+                else askBle.launch(blePerms)
+            }
+        }
+        @JavascriptInterface fun iqosPoll(): Boolean = iqos.poll()
+        @JavascriptInterface fun iqosDisconnect() { runOnUiThread { iqos.disconnect() } }
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
