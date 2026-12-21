@@ -29,3 +29,15 @@ test("손목 동작: 이상한 표본·거꾸로 가는 시간·끊김에도 멈
 test("손목 동작: 오래 돌려도 센 입 동작 수(count)는 줄지 않는다 (Codex #120)", () => {
   const r = one("eat", 3600, 77); assert.ok(r.count >= r.gestures.length); assert.ok(r.count > 50, "먹기 1시간이면 입 동작이 많다: " + r.count);
 });
+
+test("손목 동작: 시계를 반대로 차도(x 축 뒤집힘) 흡연을 잡고, dir 로 한 방향만 고를 수 있다", () => {
+  const flip = (arr) => arr.map((s) => ({ ...s, ax: -s.ax, ay: -s.ay }));
+  for (const seed of [1, 2, 3]) {
+    const s = render(ACT.smoke(rng(seed), 0, 360), { seed, t1: 360 });
+    const both = W.run(flip(s)), plus = W.run(flip(s), { dir: 1 }), minus = W.run(flip(s), { dir: -1 }), orig = W.run(s);
+    assert.equal(both.candidates.length, 1, "두 방향 · seed " + seed);
+    assert.equal(minus.candidates.length, 1, "반대 방향만 · seed " + seed);
+    assert.equal(plus.candidates.length, 0, "원래 방향만 보면 뒤집힌 시계는 못 잡음 · seed " + seed);
+    assert.equal(both.gestures.length, orig.gestures.length, "두 방향이 같은 동작을 두 번 세지 않음 · seed " + seed);
+  }
+});
