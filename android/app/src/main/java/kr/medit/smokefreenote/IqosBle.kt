@@ -31,6 +31,7 @@ import java.util.UUID
  *              제어 특성의 알림을 켭니다 → emit("ready")
  *   poll()     「퍼프 수 읽기」 명령 하나만 씁니다. 다른 바이트는 쓰지 않습니다 (웹 화면이 다른 명령을 보낼 길이 없음)
  *   알림       기기가 답한 바이트를 16진 문자열로 emit("value", hex) — 해석은 웹 화면의 iqos-ble.js(parseFrame)가 합니다
+ *   쓰기 결과  emit("written", ok | fail) — 기기가 명령을 받았는지
  *   끊김       emit("link", "0") · 실패는 emit("error", notfound | off | permission | unsupported | scan | connect | service | notify)
  *
  * 값은 웹 화면이 「퍼프·스틱」 칸에 채울 뿐이고, 저장은 사람이 누를 때만 이 폰의 localStorage 에 됩니다. 서버로 보내지 않습니다.
@@ -186,6 +187,11 @@ class IqosBle(private val context: Context, private val emit: (String, String) -
                 if (g !== gatt || ready) return@post
                 if (status == BluetoothGatt.GATT_SUCCESS) { ready = true; emit("ready", "") } else fail(g, "notify")
             }
+        }
+
+        /* 쓰기가 끝난 결과 — 기기가 명령을 거절하면 웹 화면에 알려 다음 읽기를 막지 않게 합니다 (#130 Codex) */
+        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            main.post { if (g === gatt && characteristic.uuid == SCP) emit("written", if (status == BluetoothGatt.GATT_SUCCESS) "ok" else "fail") }
         }
 
         /* Android 13 이상에서도 새 콜백의 기본 구현이 이 옛 콜백을 부릅니다 — 이것 하나만 받아 두 번 오지 않게 합니다 */

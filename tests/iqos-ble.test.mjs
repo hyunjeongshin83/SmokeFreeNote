@@ -38,7 +38,8 @@ function fakeNative(counters, opts = {}) {
   const hex = (u8) => Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
   const nat = {
     iqosConnect: () => { log.push("connect"); setTimeout(() => opts.fail ? hub.__iqosNative("error", opts.fail) : hub.__iqosNative("ready", ""), 0); },
-    iqosPoll: () => { log.push("poll"); const c = counters[Math.min(i++, counters.length - 1)]; setTimeout(() => hub.__iqosNative("value", hex(tele(c, 1))), 0); return true; },
+    iqosPoll: () => { log.push("poll"); const c = counters[Math.min(i++, counters.length - 1)];
+      setTimeout(() => { hub.__iqosNative("written", opts.reject ? "fail" : "ok"); if (!opts.reject) hub.__iqosNative("value", hex(tele(c, 1))); }, 0); return true; },
     iqosDisconnect: () => { log.push("disconnect"); }
   };
   return { nat, hub, log };
@@ -69,4 +70,17 @@ test("셸 블루투스: 셸이 끊김을 알리면 앱도 끊긴 것으로 본�
   const p = I.create({ bluetooth: I.nativeBluetooth(f.nat, f.hub), intervalMs: 1000, onLink: (c) => links.push(c) });
   await p.connect(); f.hub.__iqosNative("link", "0");
   assert.deepEqual(links, [true, false]); assert.equal(p.isConnected(), false);
+});
+test("셸 블루투스: 기기가 명령을 거절하면 쓰기가 실패로 끝나고, 다음 읽기를 막지 않는다 (#130 Codex)", async () => {
+  const f = fakeNative([1], { reject: true }); const errs = [];
+  const p = I.create({ bluetooth: I.nativeBluetooth(f.nat, f.hub), intervalMs: 5, onError: (e) => errs.push(e.message) });
+  await p.connect(); await new Promise((r) => setTimeout(r, 60)); p.disconnect();
+  assert.ok(errs.includes("write")); assert.ok(f.log.filter((x) => x === "poll").length >= 2, "거절 뒤에도 다시 읽음");
+});
+test("응답 없는 명령: 5초가 지나면 다시 묻는다", async () => {
+  let n = 0; const ch = { addEventListener() {}, removeEventListener() {}, startNotifications: async () => {}, writeValue: async () => { n++; } };
+  const dev = { addEventListener() {}, removeEventListener() {}, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect() {} } };
+  const p = I.create({ bluetooth: { requestDevice: async () => dev }, intervalMs: 5, waitMs: 20 });
+  await p.connect(); await new Promise((r) => setTimeout(r, 80)); p.disconnect();
+  assert.ok(n >= 2, "답이 없어도 다시 씀: " + n);
 });

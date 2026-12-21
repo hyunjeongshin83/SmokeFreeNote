@@ -53,8 +53,8 @@
       chr = null; onVal = null; onDisc = null; waiter = null;
     }
     function poll() {
-      if (!chr || waiter) return;
-      waiter = true;
+      if (!chr || (waiter && Date.now() - waiter < (opts.waitMs || 5000))) return;   // 답이 5초 넘게 없으면 다시 묻는다 (답 없는 명령이 읽기를 멈추지 않게)
+      waiter = Date.now();
       chr.writeValue(new Uint8Array(CMD_TELEMETRY)).catch(function (e) { waiter = null; if (opts.onError) opts.onError(e); });
     }
     return {
@@ -90,10 +90,11 @@
   /* 안드로이드 셸의 네이티브 블루투스를 Web Bluetooth 모양으로 감쌉니다 — 위 create({ bluetooth }) 가 그대로 씁니다.
    * nat: window.Native (iqosConnect · iqosPoll · iqosDisconnect). 셸은 근처의 아이코스 하나에만 붙고,
    * 쓰기는 「퍼프 수 읽기」 명령 하나만 보냅니다 — 다른 바이트를 쓰려 하면 여기서 거절합니다.
-   * 셸은 hub.__iqosNative(사건, 값) 으로 알립니다: ready · value(16진 문자열) · link("0" 끊김) · error(notfound · off · permission · …) */
+   * 셸은 hub.__iqosNative(사건, 값) 으로 알립니다: ready · value(16진 문자열) · written(ok | fail) · link("0" 끊김) · error(notfound · off · permission · …) */
   function nativeBluetooth(nat, hub) {
     hub = hub || (typeof window !== "undefined" ? window : {});
-    var pending = null, connected = false, chrL = [], devL = [];
+    var pending = null, connected = false, chrL = [], devL = [], wrote = null;
+    function endWrite(ok) { var w = wrote; wrote = null; if (!w) return; clearTimeout(w.t); if (ok) w.ok(); else w.no(new Error("write")); }
     function hexBytes(h) { h = String(h || ""); if (!/^([0-9a-f]{2})*$/i.test(h)) return new Uint8Array(0); var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
     function same(b) { b = b && b.buffer ? new Uint8Array(b.buffer, b.byteOffset || 0, b.byteLength) : new Uint8Array(b || []); if (b.length !== CMD_TELEMETRY.length) return false; for (var i = 0; i < b.length; i++) if (b[i] !== CMD_TELEMETRY[i]) return false; return true; }
     function off(list, f) { var i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }
@@ -103,8 +104,11 @@
       startNotifications: function () { return Promise.resolve(chr); },
       writeValue: function (b) {
         if (!same(b)) return Promise.reject(new Error("only_telemetry"));
+        if (wrote) return Promise.reject(new Error("busy"));
         var ok = false; try { ok = !!nat.iqosPoll(); } catch (e) {}
-        return ok ? Promise.resolve() : Promise.reject(new Error("write"));
+        if (!ok) return Promise.reject(new Error("write"));
+        /* 셸이 쓰기를 시작한 것과 기기가 받은 것은 다릅니다 — 「written」 결과를 기다리고, 오지 않으면 4초 뒤 실패로 봅니다 (#130 Codex) */
+        return new Promise(function (res, rej) { wrote = { ok: res, no: rej, t: setTimeout(function () { endWrite(false); }, 4000) }; });
       }
     };
     var svc = { getCharacteristic: function (u) { return u === SCP_CHAR ? Promise.resolve(chr) : Promise.reject(new Error("no_characteristic")); } };
@@ -126,8 +130,10 @@
         if (!connected) return;
         var v = new DataView(hexBytes(data).buffer);
         chrL.slice().forEach(function (f) { try { f({ target: { value: v } }); } catch (e) {} });
+      } else if (ev === "written") {
+        endWrite(data === "ok");
       } else if (ev === "link" || ev === "error") {
-        var was = connected; connected = false;
+        var was = connected; connected = false; endWrite(false);
         if (pending) { var q = pending; pending = null; var err = new Error(ev === "error" ? String(data || "error") : "disconnected"); err.name = data === "notfound" ? "NotFoundError" : "NetworkError"; q.no(err); }
         else if (was) devL.slice().forEach(function (f) { try { f(); } catch (e) {} });
       }
