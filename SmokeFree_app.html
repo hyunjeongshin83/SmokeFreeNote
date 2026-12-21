@@ -624,6 +624,8 @@ html.big body{zoom:1.18;}
         <li><span class="st ok">지금</span><div>홈 화면 바로가기<small>앱을 설치하면 아이콘을 길게 눌러 「당겨요」·「기록」으로 바로 들어와요. 기록이 빠를수록 잘 남아요.</small></div></li>
         <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 · 시계 센서 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)와, 시계가 보낸 산소포화도·심박변이·안정시 심박·호흡수를 읽어 화면에 보여 줘요. 시계 센서 값은 허락한 것만 읽고, 숫자만 보여 줘요(진단이 아니에요). 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
           <button class="btn ghost" id="d_health" style="margin-top:8px">건강 데이터 읽기</button><div class="sub" id="d_health_out"></div></div></li>
+        <li id="d_na_row" style="display:none"><span class="st ok">앱</span><div>금주노트 열기<small>술·탄산음료·단 것과 맥박을 적는 금주노트를 이 앱 안에서 열어요. 기록은 두 앱이 따로 저장해요. 돌아올 때는 휴대폰의 뒤로 단추를 누르세요.</small>
+          <button class="btn ghost" id="d_na" type="button" style="margin-top:8px">금주노트 열기</button></div></li>
       </ul>
     </div>
     <div class="card">
@@ -1674,6 +1676,8 @@ html.big body{zoom:1.18;}
   (function(){
     var N = window.Native; if(!N || typeof N.healthAvailable!=="function") return;
     $("d_health_row").style.display = "";
+    $("d_na_row").style.display = "";   // 금주노트는 안드로이드 앱 묶음(assets/na/)에만 있다 — 웹앱에서는 숨긴다
+    $("d_na").onclick = function(){ location.href = "na/NonAlcohol_app.html"; };
     // 시계 센서 값(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 있을 때만 덧붙입니다 — 숫자만, 판정 없음
     function watchPart(v){
       var o = [];
