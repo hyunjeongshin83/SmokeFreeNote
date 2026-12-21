@@ -42,8 +42,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # 금주노트도 같은 앱 안에서 엽니다 (assets/na/) — 공개 저장소의 main 을 그대로 받습니다
+      - uses: actions/checkout@v5
+        with:
+          repository: hyunjeongshin83/NonAlcoholNote
+          path: na
+          persist-credentials: false
+
       - name: 앱 화면을 웹앱에서 복사
-        run: python3 tools/build-packaged-app.py
+        run: python3 tools/build-packaged-app.py --require-na
 
       - uses: actions/setup-java@v4
         with:

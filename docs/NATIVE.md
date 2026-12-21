@@ -56,3 +56,5 @@ Mac + Xcode 가 필요합니다. WKWebView 셸 + HealthKit(걸음 · 심박 · �
 
 - 3단계 착수 시점 — 안드로이드 APK 가 실기기에서 돌아간 뒤.
 - 스토어 등록 여부 — 서명 키 · 개발자 계정(돈). 등록하면 「의료기기 해당여부」 문구 검토가 MediNote #15 와 같이 걸립니다.
+
+- 금주노트도 같은 앱 안에서 엽니다 (2026-12-21 · 대표님 「하드웨어 데이터 센싱은 apk만」). 도움 탭 「금주노트 열기」 → `assets/na/NonAlcohol_app.html`. 빌드 때 Actions 가 NonAlcoholNote main 을 `na/` 에 받아 `tools/build-packaged-app.py --require-na` 로 넣습니다. 금주노트는 이 셸에서만 헬스커넥트 맥박을 읽어 탄산음료·단 것 기록 곁에 숫자로 적습니다(웹앱에는 맥박 칸이 없음). 두 앱의 기록 키(smokefree.v1 · nonalcohol.v1)는 따로입니다.
