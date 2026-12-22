@@ -21,6 +21,8 @@ docs/PUFF-LINK.md    퍼프 연동 뼈대 (labs/puff-link/ · 가짜 기기만 �
 안드로이드 셸은 `android/` 입니다. 앱 화면은 `SmokeFree_app.html` 그대로이고 `assets/` 는 git 에 없습니다 —
 빌드 직전에 `python3 tools/build-packaged-app.py` 가 복사합니다. APK 는 Actions → 「안드로이드 APK」 → Artifacts.
 이 작업 환경에서는 Gradle 을 못 돌립니다. 코틀린을 고쳤으면 PR 의 Actions 결과를 보고 빨간 것을 고치세요.
+안드로이드 앱에 들어가는 금주노트(`assets/na/`)는 `android-build.yml` 의 NonAlcoholNote checkout `ref:` 커밋으로 고정돼 있습니다.
+**금주노트를 병합할 때마다 그 `ref:` 를 새 병합 커밋으로 올리는 PR 을 냅니다** (대표님 2026-12-22). 그 PR 의 「안드로이드 APK」가 초록이면 병합합니다.
 
 리서치 이슈는 `hyunjeongshin83/VaccineNote-Park` 의 `[리서치][금연앱]` 에 쌓입니다 (2026-09-25 기준).
 그 이슈의 `fix` 칸을 고치면 `상태:` 를 `반영됨 · <이 저장소 커밋>` 으로 바꿉니다.
