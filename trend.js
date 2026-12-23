@@ -1,8 +1,9 @@
 /* 통계 탭 그래프 — 이 기기 안에서 계산 · 서버 없음 (2026-12-23 · 대표님 요청 「그래프 기록 디스플레이 · 일기형 기록을 과학적 데이터로」)
  *
  * daily(st, now, n)   최근 n일(달력 날짜, 오래된 날이 앞)의 하루 묶음.
- *                     urge 당김 기록 수 · slip 피움 기록 수 · amt 피운 양 합(적은 기록이 있을 때만) · lv 갈망 세기 평균(약함 1 · 보통 2 · 강함 3)과 lvn 세기를 고른 기록 수
- *                     · use 스티커 사용 수 · rest 안정시 심박 · hr 심박(6시간 평균) · hrv 심박변이 — 그날 마지막으로 읽은 Health Connect 값.
+ *                     urge 당김 기록 수 · slip 피움 기록 수 · amt 피운 양을 단위(nk: cig·hnb·liquid)별로 더한 묶음(적은 기록이 있을 때만 · 단위가 다르면 더하지 않음) · lv 갈망 세기 평균(약함 1 · 보통 2 · 강함 3)과 lvn 세기를 고른 기록 수
+ *                     · use 스티커 사용 수 · rest 안정시 심박 · hr 심박(6시간 평균) · hrv 심박변이 — 값마다 그날 마지막으로 읽힌 Health Connect 값
+ *                     (나중 읽기에 안정시 심박이 빠져 있어도 앞서 읽힌 안정시 심박을 버리지 않음 · Codex #47).
  *                     5분 버티기 완료 기록(from)은 원래 당김의 결과라 새 당김으로 세지 않습니다 (renderStats · proSummary 와 같은 기준).
  * dayType(d, start)   "smoked" 피움·사용을 적은 날 · "free" 시작일 뒤 피움·사용을 안 적은 날 · null 그 밖(시작 전 기록 없는 날).
  * compare(days, key, start)  안 피운 날과 피운 날의 평균을 나눠 냅니다. 둘 다 3일 이상일 때만 ok.
@@ -29,25 +30,25 @@
     for (var i = n - 1; i >= 0; i--) {
       var d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);   // 달력 날짜로 뺌 (여름시간에 하루 밀리지 않게)
       var e = new Date(d); e.setDate(e.getDate() + 1);
-      var o = { key: dkey(d.getTime()), t0: d.getTime(), t1: e.getTime(), urge: 0, slip: 0, amt: null, lv: null, lvn: 0, use: 0, rest: null, hr: null, hrv: null, _lvs: 0, _lvn: 0, _ht: -1 };
+      var o = { key: dkey(d.getTime()), t0: d.getTime(), t1: e.getTime(), urge: 0, slip: 0, amt: null, lv: null, lvn: 0, use: 0, rest: null, hr: null, hrv: null, _lvs: 0, _lvn: 0, _ht: {} };
       idx[o.key] = o; days.push(o);
     }
     arr(st.logs).forEach(function (r) {
       if (!r || !isNum(r.t) || r.t > now || r.from) return;
       var o = idx[dkey(r.t)]; if (!o) return;
       o.urge++;
-      if (r.slip) { o.slip++; if (isNum(r.n) && r.n > 0) o.amt = (o.amt || 0) + r.n; }
+      if (r.slip) { o.slip++; if (isNum(r.n) && r.n > 0) { var u = typeof r.nk === "string" && /^(cig|hnb|liquid)$/.test(r.nk) ? r.nk : "cig"; o.amt = o.amt || {}; o.amt[u] = (o.amt[u] || 0) + r.n; } }
       var k = LV.indexOf(r.lv); if (k >= 0) { o._lvs += k + 1; o._lvn++; }
     });
     arr(st.measures).forEach(function (m) {
       if (!m || !isNum(m.t) || m.t > now) return;
       var o = idx[dkey(m.t)]; if (!o) return;
       if (m.kind === "use") o.use++;
-      else if (m.kind === "health" && m.v && typeof m.v === "object" && m.t > o._ht) {   // 그날 마지막으로 읽은 값
-        o._ht = m.t;
-        o.rest = isNum(m.v.restHr) && m.v.restHr > 0 ? m.v.restHr : null;
-        o.hr = isNum(m.v.hrAvg) && m.v.hrAvg > 0 ? m.v.hrAvg : null;
-        o.hrv = isNum(m.v.hrvAvg) && m.v.hrvAvg > 0 ? m.v.hrvAvg : null;
+      else if (m.kind === "health" && m.v && typeof m.v === "object") {   // 값마다 그날 마지막으로 읽힌 것 — 빈 값이 앞선 좋은 값을 지우지 않게
+        [["rest", "restHr"], ["hr", "hrAvg"], ["hrv", "hrvAvg"]].forEach(function (f) {
+          var v = m.v[f[1]]; if (!isNum(v) || v <= 0) return;
+          if (!(f[0] in o._ht) || m.t > o._ht[f[0]]) { o._ht[f[0]] = m.t; o[f[0]] = v; }
+        });
       }
     });
     days.forEach(function (o) { if (o._lvn) o.lv = round1(o._lvs / o._lvn); o.lvn = o._lvn; delete o._lvs; delete o._lvn; delete o._ht; });

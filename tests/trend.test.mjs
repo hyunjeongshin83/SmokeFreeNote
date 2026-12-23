@@ -16,7 +16,7 @@ test("daily: 당김·피움·양·세기를 날마다 모음 · 5분 버티기 �
     { t: at(22, 12), from: at(22, 9), slip: false }, { t: at(23, 20), lv: "강함", slip: true, n: 5 }, { t: at(1), slip: true }
   ] };
   const d = T.daily(st, now, 7), y = d[5];
-  assert.equal(y.key, "2026-12-22"); assert.equal(y.urge, 3); assert.equal(y.slip, 2); assert.equal(y.amt, 2); assert.equal(y.lv, 2);
+  assert.equal(y.key, "2026-12-22"); assert.equal(y.urge, 3); assert.equal(y.slip, 2); assert.deepEqual(y.amt, { cig: 2 }); assert.equal(y.lv, 2);
   assert.equal(d[6].urge, 0, "지금보다 뒤 기록은 세지 않음");
 });
 
@@ -27,7 +27,7 @@ test("daily: 심박은 그날 마지막으로 읽은 값 · 0이나 빈 값은 �
     { t: at(21, 9), kind: "use", v: 1 }
   ] };
   const d = T.daily(st, now, 7).find((x) => x.key === "2026-12-21");
-  assert.equal(d.rest, 64); assert.equal(d.hr, null); assert.equal(d.hrv, null); assert.equal(d.use, 1);
+  assert.equal(d.rest, 64); assert.equal(d.hr, 80, "나중 읽기에 없던 값은 앞선 값을 지키다"); assert.equal(d.hrv, 30); assert.equal(d.use, 1);
 });
 
 test("dayType · compare: 시작일 뒤 안 적은 날만 「안 피운 날」, 둘 다 3일 이상이어야 ok", () => {
@@ -51,4 +51,9 @@ test("SVG: 숫자만 들어가고, 값이 없으면 선 그래프는 빈 글자"
   assert.equal(T.lineSvg(days, "rest", null, "x"), "");
   const l = T.lineSvg(T.daily({ measures: [{ t: at(22), kind: "health", v: { restHr: 60 } }] }, now, 28), "rest", null, "y");
   assert.match(l, /<circle /);
+});
+
+test("daily: 피운 양은 기록할 때의 단위(nk)별로 따로 더함 (Codex #134)", () => {
+  const st = { logs: [{ t: at(22, 9), slip: true, n: 2, nk: "cig" }, { t: at(22, 10), slip: true, n: 20, nk: "liquid" }, { t: at(22, 11), slip: true, n: 1 }] };
+  assert.deepEqual(T.daily(st, now, 2)[0].amt, { cig: 3, liquid: 20 });
 });

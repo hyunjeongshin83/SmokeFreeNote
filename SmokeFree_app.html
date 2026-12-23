@@ -485,7 +485,7 @@ html.big body{zoom:1.18;}
       <div id="st_gr_bars" style="margin-top:8px"></div>
       <div class="legend"><span><i></i>넘김</span><span><i class="slip"></i>피움</span></div>
       <p class="disc" id="st_gr_note" style="text-align:left"></p>
-      <details class="numtbl"><summary>숫자로 보기</summary><table><thead><tr><th scope="col">날짜</th><th scope="col">당김</th><th scope="col">피움</th><th scope="col">피운 양</th><th scope="col">갈망 세기</th><th scope="col">심박</th></tr></thead><tbody id="st_gr_tbl"></tbody></table></details>
+      <details class="numtbl"><summary>숫자로 보기</summary><table><thead><tr><th scope="col">날짜</th><th scope="col">당김</th><th scope="col">피움</th><th scope="col">피운 양</th><th scope="col">갈망 세기</th><th scope="col" id="st_gr_hrh">안정시 심박</th></tr></thead><tbody id="st_gr_tbl"></tbody></table></details>
     </div>
     <div class="card" id="st_hr_card" hidden>
       <div class="sect" id="st_hr_t">안정시 심박과 피운 날</div>
@@ -1603,18 +1603,20 @@ html.big body{zoom:1.18;}
     var any = days.some(function(d){ return d.urge; });
     $("st_gr_bars").innerHTML = any ? T.barsSvg(days, "최근 28일 날짜별 넘긴 당김과 피운 기록 막대 그래프. 같은 값은 아래 「숫자로 보기」 표에 있어요") : '<p class="sub" style="color:var(--d3)">기록이 쌓이면 날짜별로 그려 드려요</p>';
     function avg(a){ var x = a.filter(function(d){ return d.lv != null; }); if(!x.length) return null; var s = 0, n = 0; x.forEach(function(d){ s += d.lv * d.lvn; n += d.lvn; }); return Math.round(s / n * 10) / 10; }
-    var a1 = avg(days.slice(-7)), a0 = avg(days.slice(0, 21)), amt = 0, amtN = 0;
-    days.forEach(function(d){ if(d.amt != null){ amt += d.amt; amtN++; } });
+    var a1 = avg(days.slice(-7)), a0 = avg(days.slice(0, 21)), amt = {}, amtN = 0;
+    function amtText(o){ return ["cig","hnb","liquid"].filter(function(k){ return o[k]; }).map(function(k){ return o[k]+KINDL[k][3]; }).join(" · "); }   // 단위가 다른 양은 더하지 않는다 (Codex #134)
+    days.forEach(function(d){ if(d.amt){ amtN++; Object.keys(d.amt).forEach(function(k){ amt[k] = (amt[k] || 0) + d.amt[k]; }); } });
     var note = [];
     if(a1 != null || a0 != null) note.push("갈망 세기 평균(약함 1 · 보통 2 · 강함 3): 최근 7일 "+(a1 == null ? "—" : a1)+" · 그 앞 3주 "+(a0 == null ? "—" : a0)+".");
-    if(amtN) note.push("피운 양을 적은 날 "+amtN+"일, 합계 "+amt+KINDL[st.kind||"cig"][3]+".");
+    if(amtN) note.push("피운 양을 적은 날 "+amtN+"일, 합계 "+amtText(amt)+".");
     note.push("남긴 기록만 그린 것이라 기록하지 않은 날은 0으로 보여요.");
     $("st_gr_note").textContent = note.join(" ");
-    $("st_gr_tbl").innerHTML = days.slice().reverse().filter(function(d){ return d.urge || d.rest != null || d.hr != null; }).map(function(d){
-      return '<tr><td>'+fmtD(d.t0)+'</td><td>'+d.urge+'</td><td>'+d.slip+'</td><td>'+(d.amt == null ? "—" : d.amt)+'</td><td>'+(d.lv == null ? "—" : d.lv)+'</td><td>'+(d.rest != null ? d.rest : (d.hr != null ? d.hr : "—"))+'</td></tr>';
-    }).join("") || '<tr><td colspan="6" style="text-align:left;color:var(--d3)">아직 기록이 없어요</td></tr>';
-    // 심박 — 안정시 심박이 있으면 그것, 없으면 6시간 평균 심박(움직임이 섞여 덜 정확)
+    // 심박 — 안정시 심박이 있으면 그것, 없으면 6시간 평균 심박(움직임이 섞여 덜 정확). 표도 그래프와 같은 지표만 (두 지표를 한 칸에 섞지 않음 · Codex #47)
     var key = days.some(function(d){ return d.rest != null; }) ? "rest" : (days.some(function(d){ return d.hr != null; }) ? "hr" : null);
+    $("st_gr_hrh").textContent = key === "hr" ? "평균 심박" : "안정시 심박";
+    $("st_gr_tbl").innerHTML = days.slice().reverse().filter(function(d){ return d.urge || (key && d[key] != null); }).map(function(d){
+      return '<tr><td>'+fmtD(d.t0)+'</td><td>'+d.urge+'</td><td>'+d.slip+'</td><td>'+(d.amt ? amtText(d.amt) : "—")+'</td><td>'+(d.lv == null ? "—" : d.lv)+'</td><td>'+(key && d[key] != null ? d[key] : "—")+'</td></tr>';
+    }).join("") || '<tr><td colspan="6" style="text-align:left;color:var(--d3)">아직 기록이 없어요</td></tr>';
     $("st_hr_card").hidden = !key; if(!key) return;
     $("st_hr_t").textContent = key === "rest" ? "안정시 심박과 피운 날" : "심박과 피운 날";
     $("st_hr_sub").textContent = key === "rest" ? "건강 데이터 읽기로 가져온 그날 마지막 안정시 심박(bpm)이에요. 피운 날은 파란 네모, 안 피운 날은 초록 원이에요." : "시계에 안정시 심박이 없어, 읽기 직전 6시간 평균 심박(bpm)을 그렸어요. 움직임이 섞여 있어 안정시 심박보다 들쭉날쭉해요.";
