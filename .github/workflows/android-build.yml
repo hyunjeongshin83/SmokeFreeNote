@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: hyunjeongshin83/NonAlcoholNote
-          ref: f336e7ded5f7424351c23fbe04c34923a4f40569
+          ref: 4b34aeae7a5cfacb59816e93522777e8fd8f8809
           path: na
           persist-credentials: false
 
