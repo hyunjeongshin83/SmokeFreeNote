@@ -9,6 +9,10 @@
  * compare(days, key, start)  안 피운 날과 피운 날의 평균을 나눠 냅니다. 둘 다 3일 이상일 때만 ok.
  *                     **관련성일 뿐 원인이 아닙니다** — 운동·카페인·잠·스트레스도 심박을 바꿉니다. 화면에 그렇게 적습니다.
  * barsSvg(days) · lineSvg(days, key, start)  숫자로만 그린 SVG 글자열 (사용자가 적은 글자는 들어가지 않음).
+ * winMean(logs)      피운 기록에 붙은 앞뒤 30분 심박(hrw: 5분 칸 13개 · -30 ~ +30분)을 칸마다 평균. 값이 4칸 이상인 기록만.
+ *                     pre 피우기 전(-30 ~ -5분) 평균 · post 뒤(+5 ~ +30분) 평균. 관련성일 뿐 원인 판정이 아닙니다.
+ * winSvg(mean)        그 평균을 점·선으로 (가운데 세로선 = 피운 때).
+ * WEAR                헬스 커넥트에 심박을 보내는 기기·앱 목록 (2026-12-23 확인 · 화면 「심박을 보내는 기기」).
  * 브라우저에서는 window.Trend, node 에서는 require() 로 씁니다 (시험: tests/trend.test.mjs).
  */
 (function (root, factory) {
@@ -122,5 +126,46 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + (title || "") + '" focusable="false">' + g + '</svg>';
   }
 
-  return { daily: daily, dayType: dayType, compare: compare, barsSvg: barsSvg, lineSvg: lineSvg, _dkey: dkey };
+  // ── 피운 기록 앞뒤 30분 심박 (2026-12-23 · 대표님 요청) ──
+  var WIN = 13;   // -30, -25, … , 0, … , +30 분
+  function okWin(a) { return Array.isArray(a) && a.length === WIN && a.filter(function (v) { return isNum(v) && v > 0; }).length >= 4; }
+  function winMean(logs) {
+    var rs = arr(logs).filter(function (r) { return r && r.slip && okWin(r.hrw); });
+    if (!rs.length) return { n: 0, mean: null, pre: null, post: null };
+    var mean = [];
+    for (var i = 0; i < WIN; i++) { var xs = rs.map(function (r) { return r.hrw[i]; }).filter(function (v) { return isNum(v) && v > 0; }); mean.push(xs.length ? round1(stat(xs).mean) : null); }
+    function part(a, b) { var xs = mean.slice(a, b).filter(isNum); return xs.length ? stat(xs).mean : null; }
+    return { n: rs.length, mean: mean, pre: part(0, 6), post: part(7, WIN) };
+  }
+  function winSvg(mean, title) {
+    var pts = []; arr(mean).forEach(function (v, i) { if (isNum(v)) pts.push({ i: i, v: v }); });
+    if (!pts.length) return "";
+    var H = 150, top = 12, bot = 124, n = WIN;
+    var lo = Math.floor(Math.min.apply(null, pts.map(function (p) { return p.v; })) - 2), hi = Math.ceil(Math.max.apply(null, pts.map(function (p) { return p.v; })) + 2);
+    function yOf(v) { return bot - (bot - top) * (v - lo) / (hi - lo); }
+    var x0 = xOf(6, n), g = '<line x1="' + L + '" y1="' + bot + '" x2="' + R + '" y2="' + bot + '" stroke="var(--line)" stroke-width="1"/>';
+    g += '<line x1="' + x0.toFixed(1) + '" y1="' + top + '" x2="' + x0.toFixed(1) + '" y2="' + bot + '" stroke="#2B6CB0" stroke-width="1.5" stroke-dasharray="4 3"/>';
+    g += '<text x="' + (L - 4) + '" y="' + (top + 4) + '" text-anchor="end" font-size="11.5" fill="var(--d3)">' + hi + '</text><text x="' + (L - 4) + '" y="' + bot + '" text-anchor="end" font-size="11.5" fill="var(--d3)">' + lo + '</text>';
+    if (pts.length > 1) g += '<polyline fill="none" stroke="var(--g6)" stroke-width="2" points="' + pts.map(function (p) { return xOf(p.i, n).toFixed(1) + "," + yOf(p.v).toFixed(1); }).join(" ") + '"/>';
+    pts.forEach(function (p) { g += '<circle cx="' + xOf(p.i, n).toFixed(1) + '" cy="' + yOf(p.v).toFixed(1) + '" r="3.5" fill="var(--g6)" stroke="#fff" stroke-width="1.2"/>'; });
+    [[0, "-30분"], [3, "-15분"], [6, "피움"], [9, "+15분"], [12, "+30분"]].forEach(function (l) { g += '<text x="' + xOf(l[0], n).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11.5" fill="var(--d3)" font-weight="700">' + l[1] + '</text>'; });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + (title || "") + '" focusable="false">' + g + '</svg>';
+  }
+  // 앱이 heart rate 를 받는 길 — 헬스 커넥트에 심박을 쓰는 기기 앱. hr·rest·hrv: true 보냄 · false 안 보냄 · null 확인 못 함. ex: 운동 중에만
+  // 출처(2026-12-23 읽음): 구글 헬스 도움말 「Connect third-party devices & apps」(support.google.com/googlehealth/answer/14236613) · 각 회사 도움말
+  var WEAR = [
+    { id: "google", name: "핏빗 · 픽셀 워치", app: "구글 헬스(옛 핏빗 앱)", hr: true, rest: true, hrv: true, how: "왼쪽 위 「연결」 › 파트너 앱 › 즐겨 쓰는 건강 앱 동기화 › 설정 › 보낼 항목을 고르고 허용" },
+    { id: "samsung", name: "갤럭시 워치 · 핏 · 링", app: "삼성 헬스", hr: true, rest: false, hrv: false, how: "삼성 헬스 › 설정 › 헬스 커넥트 › 앱 권한 › 삼성 헬스 허용, 그다음 설정 › 삼성 계정과 동기화 › 지금 동기화" },
+    { id: "garmin", name: "가민", app: "Garmin Connect", hr: true, rest: true, hrv: false, how: "Garmin Connect 앱 설정에서 헬스 커넥트를 켜요 (메뉴 위치는 확인하지 못했어요)" },
+    { id: "oura", name: "오우라 링", app: "Oura", hr: true, rest: false, hrv: true, how: "왼쪽 위 메뉴 › 설정 › 데이터 공유 › 헬스 커넥트 › 항목 켜기" },
+    { id: "polar", name: "폴라", app: "Polar Flow", hr: true, ex: true, rest: true, hrv: null, how: "일반 설정 › 헬스 커넥트 켜기 › 항목 고르고 허용" },
+    { id: "amazfit", name: "어메이즈핏", app: "Zepp", hr: true, rest: true, hrv: false, how: "프로필 › 타사 계정 연결 › 헬스 커넥트" },
+    { id: "xiaomi", name: "샤오미 · 레드미 밴드", app: "Mi Fitness", hr: true, ex: true, rest: null, hrv: false, how: "Mi Fitness 앱 설정에서 헬스 커넥트를 켜요 (메뉴 위치는 확인하지 못했어요)" },
+    { id: "whoop", name: "웁(WHOOP)", app: "WHOOP", hr: true, ex: true, rest: true, hrv: false, how: "WHOOP 앱 설정에서 헬스 커넥트를 켜요 (메뉴 위치는 확인하지 못했어요)" },
+    { id: "coros", name: "코로스", app: "COROS", hr: null, rest: null, hrv: null, how: "프로필 › 설정 › 타사 앱 › 데이터 동기화 › 헬스 커넥트" },
+    { id: "withings", name: "위딩스", app: "Withings", hr: null, rest: null, hrv: null, how: "Withings 앱에서 헬스 커넥트를 연결해요 (메뉴 위치는 확인하지 못했어요)" },
+    { id: "huawei", name: "화웨이", app: "Huawei Health", none: true, how: "화웨이 헬스는 헬스 커넥트로 직접 보내지 않아요. 구글 플레이에서도 빠졌어요" }
+  ];
+
+  return { daily: daily, dayType: dayType, compare: compare, barsSvg: barsSvg, lineSvg: lineSvg, winMean: winMean, winSvg: winSvg, WEAR: WEAR, WIN: WIN, _dkey: dkey };
 });

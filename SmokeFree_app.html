@@ -495,6 +495,14 @@ html.big body{zoom:1.18;}
       <p class="sub" id="st_hr_cmp" style="color:var(--ink)"></p>
       <p class="disc" style="text-align:left">숫자만 보여 드려요. 운동·카페인·잠·스트레스·감기도 심박을 바꾸니 피운 것 때문이라고 단정할 수는 없어요. 진단이 아니에요. 나의 평소 값과 견줘 보는 용도예요.</p>
     </div>
+    <div class="card" id="st_win_card" hidden>
+      <div class="sect">피운 기록 앞뒤 30분 심박</div>
+      <p class="sub" id="st_win_sub" style="margin-top:4px"></p>
+      <div id="st_win_svg" style="margin-top:8px"></div>
+      <p class="sub" id="st_win_cmp" style="color:var(--ink)"></p>
+      <button class="btn ghost" id="st_win_get" type="button" hidden>최근 7일 심박 곡선 가져오기</button>
+      <p class="disc" style="text-align:left">시계·밴드가 헬스 커넥트에 남긴 심박을 5분씩 평균했어요. 커피·움직임·스트레스·말하기도 심박을 바꾸니 피운 것 때문이라고 단정할 수는 없어요. 진단이 아니에요.</p>
+    </div>
     <div class="card" id="st_wk_card">
       <div class="sect">주별 흐름</div>
       <p class="sub" style="margin-top:4px">7일씩 끊어 남긴 기록 횟수예요.</p>
@@ -651,6 +659,10 @@ html.big body{zoom:1.18;}
           </div>
           <ul class="rank" id="q_list" style="margin-top:8px"></ul></div></li>
         <li><span class="st ok">지금</span><div>홈 화면 바로가기<small>앱을 설치하면 아이콘을 길게 눌러 「당겨요」·「기록」으로 바로 들어와요. 기록이 빠를수록 잘 남아요.</small></div></li>
+        <li id="wr_row"><span class="st ok">고르기</span><div>심박을 보내는 시계·밴드<small>쓰는 기기를 고르면 그 기기 앱에서 헬스 커넥트로 심박을 보내는 방법을 보여 드려요. 여러 개 골라도 돼요. 고른 것은 이 폰에만 남아요. 심박을 읽는 것은 안드로이드 앱에서만 돼요.</small>
+          <div class="chips" id="wr_chips" role="group" aria-label="쓰는 시계·밴드" style="margin-top:8px"></div>
+          <ul class="dev" id="wr_how" style="margin-top:6px"></ul>
+          <p class="disc" style="text-align:left">구글 헬스 도움말 「제3자 기기·앱 연결」과 각 회사 도움말을 2026-12-23 에 확인했어요. 기기 앱이 바뀌면 메뉴 이름이 다를 수 있어요.</p></div></li>
         <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 · 시계 센서 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)와, 시계가 보낸 산소포화도·심박변이·안정시 심박·호흡수를 읽어 화면에 보여 줘요. 시계 센서 값은 허락한 것만 읽고, 숫자만 보여 줘요(진단이 아니에요). 핏빗 같은 밴드도 그 앱(구글 헬스)에서 헬스 커넥트로 심박 공유를 켜 두면 같은 방법으로 읽혀요. 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
           <button class="btn ghost" id="d_health" style="margin-top:8px">건강 데이터 읽기</button><div class="sub" id="d_health_out"></div></div></li>
         <li id="d_na_row" style="display:none"><span class="st ok">앱</span><div>금주노트 열기<small>술·탄산음료·단 것과 맥박을 적는 금주노트를 이 앱 안에서 열어요. 기록은 두 앱이 따로 저장해요. 돌아올 때는 휴대폰의 뒤로 단추를 누르세요.</small>
@@ -1590,7 +1602,7 @@ html.big body{zoom:1.18;}
     $("st_test").innerHTML = te.length ? te.map(function(m){ return '<li><span class="n">검</span><span>'+esc(testLine(m))+' <small style="color:var(--d3)">· '+(m.v.date?fmtYMD(m.v.date):fmtD(m.t))+(m.v.place?' · '+esc(m.v.place):'')+'</small></span></li>'; }).join("") : '<li style="color:var(--d3)">기록 탭에서 검사 결과를 적으면 여기 보여요</li>';
     var att = st.attempts.map(function(a,i){ return {n:i+1, d:Math.floor((a.end-a.start)/86400000), s:a.start}; });
     if(st.start) att.push({n:att.length+1, d:Math.floor((now-st.start)/86400000), s:st.start, cur:true});
-    renderGraphs(now);
+    renderGraphs(now); renderWin();
     $("st_att").innerHTML = att.length ? att.map(function(a){ return '<li><span class="n">'+a.n+'</span><span>'+fmtD(a.s)+' 시작 · '+a.d+'일'+(a.cur?' <b style="color:var(--g6)">진행 중</b>':'')+'</span></li>'; }).join("") : '<li style="color:var(--d3)">아직 시작하지 않았어요</li>';
   }
 
@@ -1628,6 +1640,35 @@ html.big body{zoom:1.18;}
     } else t = "안 피운 날과 피운 날이 각각 3일 이상 모이면 두 평균을 나란히 보여 드려요. 지금은 안 피운 날 "+c.free.n+"일 · 피운 날 "+c.smoked.n+"일이에요.";
     $("st_hr_cmp").textContent = t;
   }
+  // 피운 기록 앞뒤 30분 심박 (2026-12-23 · 대표님 요청) — 셸이 헬스 커넥트에서 기록 시각 앞뒤 심박을 5분 칸으로 읽어 기록(r.hrw)에 붙인다
+  function canWin(){ var N = window.Native; try{ return !!(N && typeof N.readHrWindows === "function" && N.healthAvailable()); }catch(e){ return false; } }
+  function renderWin(){
+    var T = window.Trend; if(!T || typeof T.winMean !== "function"){ $("st_win_card").hidden = true; return; }
+    var m = T.winMean(st.logs), can = canWin();
+    $("st_win_card").hidden = !(m.n || can); $("st_win_get").hidden = !can;
+    if(!m.n){ $("st_win_svg").innerHTML = ""; $("st_win_cmp").textContent = ""; $("st_win_sub").textContent = "「결국 피웠어요」로 적은 기록 앞뒤 30분의 심박을 시계·밴드 기록에서 가져와 그려요. 아래 단추를 누르거나 도움 탭에서 「건강 데이터 읽기」를 하면 최근 7일 기록을 가져와요."; return; }
+    $("st_win_sub").textContent = "피운 기록 "+m.n+"건의 앞뒤 30분 심박(bpm)을 5분씩 평균했어요. 가운데 파란 점선이 피운 때예요.";
+    $("st_win_svg").innerHTML = T.winSvg(m.mean, "피운 때 앞뒤 30분 동안 5분 간격 평균 심박 선 그래프");
+    $("st_win_cmp").textContent = (m.pre != null && m.post != null) ? "피우기 전 30분 평균 "+Math.round(m.pre*10)/10+" bpm, 뒤 30분 평균 "+Math.round(m.post*10)/10+" bpm 이에요"+(m.n < 3 ? ". 기록이 3건보다 적어 들쭉날쭉할 수 있어요." : ".") : "";
+  }
+  function fetchWins(quiet){
+    if(!canWin()) return;
+    var now = Date.now(), ts = st.logs.filter(function(r){ return r && r.slip && typeof r.t === "number" && r.t >= now - 7*864e5 && r.t + 31*60000 <= now && !(window.Trend && window.Trend.winMean([r]).n); }).map(function(r){ return r.t; }).slice(0, 20);
+    if(!ts.length){ if(!quiet) toast("가져올 피운 기록이 없어요 (최근 7일 · 30분 지난 기록만)"); return; }
+    try{ window.Native.readHrWindows(JSON.stringify(ts)); if(!quiet) toast("심박을 읽는 중이에요"); }catch(e){ if(!quiet) toast("심박을 읽지 못했어요"); }
+  }
+  window.onNativeHrWindows = function(res){
+    if(!res || res.error){ toast(res && res.error === "no-permission" ? "도움 탭 「건강 데이터 읽기」에서 먼저 허락해 주세요" : "심박을 읽지 못했어요"); return; }
+    var got = 0;
+    st.logs.forEach(function(r){
+      var a = r && res[String(r.t)]; if(!Array.isArray(a) || a.length !== 13) return;
+      var c = a.map(function(v){ return (typeof v === "number" && isFinite(v) && v >= 25 && v <= 250) ? Math.round(v) : null; });
+      if(c.filter(function(v){ return v != null; }).length >= 4){ r.hrw = c; got++; }   // 4칸 미만이면 붙이지 않고 다음에 다시 읽는다(시계 동기화가 늦을 수 있어서)
+    });
+    if(got) save();
+    renderWin(); toast(got ? "피운 기록 "+got+"건에 심박을 붙였어요" : "그 시각의 심박이 아직 없어요. 시계·밴드 앱을 동기화한 뒤 다시 해 주세요");
+  };
+  $("st_win_get").onclick = function(){ fetchWins(false); };
 
   // ── 함께 보기 (시안 D) — 내 기록에서 바로 요약. 파일을 불러오지 않는다
   function proRank(el, key){
@@ -1767,6 +1808,24 @@ html.big body{zoom:1.18;}
     renderQrList(); toast(devName(id) + " 사용 1회를 적었어요");
   }
   renderQrList();
+  // 심박을 보내는 시계·밴드 고르기 (2026-12-23 · 대표님 요청 「핏빗 같은 헬스웨어를 다 리스팅해서 추가할 수 있게」) — 고른 것은 smokefree.wear.v1 (기록 키와 따로 · 「모든 기록 지우기」에서 함께 지움)
+  (function(){
+    var T = window.Trend, list = T && Array.isArray(T.WEAR) ? T.WEAR : []; if(!list.length){ $("wr_row").style.display = "none"; return; }
+    var WRKEY = "smokefree.wear.v1";
+    function load(){ try{ var a = JSON.parse(localStorage.getItem(WRKEY)); return Array.isArray(a) ? a.filter(function(id){ return list.some(function(x){ return x.id === id; }); }) : []; }catch(e){ return []; } }
+    function yn(x){ return x === true ? "보내요" : (x === false ? "안 보내요" : "확인 못 했어요"); }
+    function draw(){
+      var on = load();
+      $("wr_chips").innerHTML = list.map(function(x){ var p = on.indexOf(x.id) >= 0; return '<button type="button" class="chip'+(p?' on':'')+'" aria-pressed="'+(p?'true':'false')+'" data-id="'+esc(x.id)+'">'+esc(x.name)+'</button>'; }).join("");
+      $("wr_chips").querySelectorAll(".chip").forEach(function(b){ b.onclick = function(){ var a = load(), k = a.indexOf(b.dataset.id); if(k < 0) a.push(b.dataset.id); else a.splice(k, 1); try{ localStorage.setItem(WRKEY, JSON.stringify(a)); }catch(e){ toast("저장하지 못했어요"); } draw(); }; });
+      $("wr_how").innerHTML = list.filter(function(x){ return on.indexOf(x.id) >= 0; }).map(function(x){
+        var what = x.none ? "" : "심박 "+yn(x.hr)+(x.ex ? "(운동 중에만)" : "")+" · 안정시 심박 "+yn(x.rest)+" · 심박변이 "+yn(x.hrv)+". ";
+        return '<li><span class="st '+(x.none ? "no" : "ok")+'">'+(x.none ? "안 됨" : "켜기")+'</span><div>'+esc(x.name)+' — '+esc(x.app)+' 앱<small>'+esc(what + x.how)+(x.none ? "" : ". 그다음 이 앱 도움 탭의 「건강 데이터 읽기」를 누르고 허락하면 돼요.")+'</small></div></li>';
+      }).join("");
+    }
+    draw();
+    window.addEventListener("storage", function(e){ if(e.key === WRKEY) draw(); });
+  })();
   // 안드로이드 셸(window.Native) — Health Connect 걸음·심박·수면. 값은 측정값 kind "health" 로 기기 안에만 (docs/NATIVE.md 2단계)
   (function(){
     var N = window.Native; if(!N || typeof N.healthAvailable!=="function") return;
@@ -1792,7 +1851,7 @@ html.big body{zoom:1.18;}
       var hv = {steps:r.steps||0, hrAvg:r.hrAvg==null?null:r.hrAvg, hrN:r.hrN||0, sleepMin:r.sleepMin||0};
       ["spo2Avg","spo2N","hrvAvg","hrvN","restHr","respAvg"].forEach(function(k){ if(r[k]!=null && typeof r[k]==="number" && isFinite(r[k])) hv[k] = r[k]; });
       st.measures.unshift({t:Date.now(), kind:"health", v:hv}); var saved = save();
-      if(!saved) st.measures.shift();
+      if(!saved) st.measures.shift(); else fetchWins(true);   // 피운 기록 앞뒤 30분 심박도 같이 (셸에 readHrWindows 가 있을 때만)
       $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간"+watchPart(hv)+(saved?" — 이 폰에 저장했어요":" — 저장 공간이 부족해 저장하지 못했어요");
     };
   })();
@@ -1840,7 +1899,7 @@ html.big body{zoom:1.18;}
   $("p_wipe").onclick = function(){
     if(!confirm("모든 기록과 설정을 지울까요? 되돌릴 수 없어요.")) return;
     if(!confirm("정말 지울까요? 먼저 내보내기를 해 두는 것이 좋아요.")) return;
-    var done = function(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY+".corrupt"); localStorage.removeItem("smokefree.coach.v1"); localStorage.removeItem("smokefree.watch.v1"); }catch(e){} try{ if(window.Native && typeof window.Native.clearShareCache === "function") window.Native.clearShareCache(); }catch(e){} /* 셸 공유 창에 넘겼던 사본도 (#125 Codex) */ try{ if(window.Research) window.Research.reset(); else localStorage.removeItem("smokefree.research.v1"); }catch(e){} location.reload(); };   // 연구 참여 동의·번호도 함께 지운다 — 다시 켜려면 처음부터 동의
+    var done = function(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY+".corrupt"); localStorage.removeItem("smokefree.coach.v1"); localStorage.removeItem("smokefree.watch.v1"); localStorage.removeItem("smokefree.wear.v1"); }catch(e){} try{ if(window.Native && typeof window.Native.clearShareCache === "function") window.Native.clearShareCache(); }catch(e){} /* 셸 공유 창에 넘겼던 사본도 (#125 Codex) */ try{ if(window.Research) window.Research.reset(); else localStorage.removeItem("smokefree.research.v1"); }catch(e){} location.reload(); };   // 연구 참여 동의·번호도 함께 지운다 — 다시 켜려면 처음부터 동의
     mTx("readwrite", function(x){ return x.clear(); }).then(done, function(){ toast("사진을 지우지 못해 기록을 그대로 두었어요. 다시 시도해 주세요"); });   // 사진 보관소(IndexedDB)가 비워진 뒤에만 기록을 지운다 — 안 그러면 앱에서 못 지우는 사진이 남는다   // 보존해 둔 깨진 원문도 함께 (VN-116-3 Codex)
   };
 

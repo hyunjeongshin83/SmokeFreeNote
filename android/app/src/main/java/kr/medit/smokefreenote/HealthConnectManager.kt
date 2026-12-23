@@ -138,6 +138,27 @@ class HealthConnectManager(private val context: Context) {
         return avg(recs.map { it.rate })
     }
 
+    /** 피운 기록 앞뒤 30분 심박 (2026-12-23 · 대표님 요청) — 기록 시각마다 5분 칸 13개(-30 … +30분)의 평균 bpm, 값이 없는 칸은 null.
+     *  웹 화면이 고른 시각(최근 7일 · 최대 20개)만 읽습니다. 출처 앱(핏빗 · 삼성 헬스 · 가민 …)은 가리지 않고, 헬스 커넥트가 가진 심박을 그대로 씁니다.
+     *  돌려주는 모양: {"<기록 시각 ms>": [13개], …} — 숫자만, 판정 없음 */
+    suspend fun readHrWindows(times: List<Long>): JSONObject {
+        val out = JSONObject()
+        val bin = 5 * 60_000L
+        for (t in times.distinct().take(20)) {
+            val from = Instant.ofEpochMilli(t - 6 * bin - bin / 2)
+            val to = Instant.ofEpochMilli(t + 6 * bin + bin / 2)
+            val sums = DoubleArray(13); val cnts = IntArray(13)
+            for (rec in readAll(HeartRateRecord::class, from, to)) for (smp in rec.samples) {
+                val i = Math.floorDiv(smp.time.toEpochMilli() - (t - 6 * bin - bin / 2), bin).toInt()
+                if (i in 0..12) { sums[i] += smp.beatsPerMinute.toDouble(); cnts[i]++ }
+            }
+            val a = org.json.JSONArray()
+            for (i in 0..12) a.put(if (cnts[i] == 0) JSONObject.NULL else Math.round(sums[i] / cnts[i]).toInt())
+            out.put(t.toString(), a)
+        }
+        return out
+    }
+
     /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}
      *  시계 센서 쪽(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 허락한 것만 읽고 값이 없으면 null 입니다. 한 센서 읽기가 실패해도 핵심 값(걸음·심박·수면)은 그대로 돌려줍니다. */
     suspend fun readSummary(): JSONObject {
