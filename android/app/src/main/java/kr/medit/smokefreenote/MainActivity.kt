@@ -264,6 +264,17 @@ class MainActivity : ComponentActivity() {
                 else askHealth.launch(health.permissions)
             }
         }
+        /** 피운 기록 앞뒤 30분 심박 — json 은 기록 시각(ms) 배열. 결과는 window.onNativeHrWindows({…}) 로 (권한이 없으면 {"error":…}) */
+        @JavascriptInterface fun readHrWindows(json: String) {
+            val times = runCatching { val a = org.json.JSONArray(json); (0 until a.length()).map { a.getLong(it) } }.getOrDefault(emptyList())
+            lifecycleScope.launch {
+                val res = try {
+                    if (!health.isAvailable() || !health.hasAllPermissions()) """{"error":"no-permission"}"""
+                    else health.readHrWindows(times).toString()
+                } catch (e: Exception) { """{"error":"read"}""" }
+                runOnUiThread { web.evaluateJavascript("window.onNativeHrWindows && window.onNativeHrWindows($res)", null) }
+            }
+        }
         @JavascriptInterface fun readHealth() {
             lifecycleScope.launch {
                 if (health.isAvailable() && health.hasAllPermissions()) pushHealth()

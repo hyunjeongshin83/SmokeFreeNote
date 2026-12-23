@@ -57,3 +57,19 @@ test("daily: 피운 양은 기록할 때의 단위(nk)별로 따로 더함 (Code
   const st = { logs: [{ t: at(22, 9), slip: true, n: 2, nk: "cig" }, { t: at(22, 10), slip: true, n: 20, nk: "liquid" }, { t: at(22, 11), slip: true, n: 1 }] };
   assert.deepEqual(T.daily(st, now, 2)[0].amt, { cig: 3, liquid: 20 });
 });
+
+test("winMean: 피운 기록의 앞뒤 30분 심박을 칸마다 평균 · 값이 4칸 미만인 기록은 뺌", () => {
+  const w = (b) => Array.from({ length: 13 }, (_, i) => b + (i >= 6 ? 6 : 0));
+  const logs = [{ slip: true, hrw: w(70) }, { slip: true, hrw: w(74) }, { slip: true, hrw: [80, null, null, null, null, null, null, null, null, null, null, null, 90] }, { slip: false, hrw: w(50) }];
+  const m = T.winMean(logs);
+  assert.equal(m.n, 2); assert.equal(m.mean[0], 72); assert.equal(m.mean[12], 78);
+  assert.equal(m.pre, 72); assert.equal(m.post, 78);
+  assert.match(T.winSvg(m.mean, "x"), /피움/);
+  assert.deepEqual(T.winMean([]), { n: 0, mean: null, pre: null, post: null });
+});
+
+test("WEAR: 기기 목록은 id 가 겹치지 않고 각자 안내가 있음", () => {
+  const ids = T.WEAR.map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(T.WEAR.every((x) => x.name && x.app && x.how));
+});
