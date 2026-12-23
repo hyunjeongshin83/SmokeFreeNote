@@ -349,6 +349,7 @@ html.big body{zoom:1.18;}
       <div class="row2" style="margin-top:8px"><button class="btn ghost" id="w_no">아니에요</button><button class="btn" id="w_yes">피웠어요 · 기록하기</button></div>
     </div>
     <button class="btn sos" id="h_sos"><svg aria-hidden="true" focusable="false"><use href="#i-timer"/></svg>지금 담배가 당겨요</button>
+    <button class="btn ghost" id="h_smoked" type="button" style="margin-top:9px"><svg aria-hidden="true" focusable="false"><use href="#i-record"/></svg><span id="h_smoked_l">방금 한 개비 피웠어요 · 빨리 적기</span></button>
     <div class="card" id="mn_todo">
       <div class="sect">오늘 할 일</div>
       <div class="todo" id="td_row"><span class="ck" id="td_ck" aria-hidden="true">○</span><div style="flex:1;min-width:0"><b id="td_t">오늘 기록 남기기</b><div class="sub" id="td_d" style="margin-top:2px">15초면 돼요</div></div><button type="button" class="btn ghost sm" id="td_go">기록하기</button></div>
@@ -404,8 +405,10 @@ html.big body{zoom:1.18;}
         <label class="chk"><input type="checkbox" id="l_avail"> 담배를 바로 구할 수 있었어요</label>
         <div class="fld" style="margin-top:6px"><label id="l_cope_lb">어떻게 넘겼나요? <span style="font-weight:500">(선택)</span></label><div class="chips" id="l_cope" role="group" aria-labelledby="l_cope_lb"></div></div>
         <label class="chk"><input type="checkbox" id="l_slip"> 결국 피웠어요 (괜찮아요, 이번 시도는 계속돼요)</label>
-        <div class="fld" id="l_n_f" hidden><label for="l_n" id="l_n_lb">몇 개비 피웠나요? <span style="font-weight:500">(선택)</span></label><input type="number" id="l_n" min="1" max="999" inputmode="numeric" placeholder="예: 1"></div>
-        <div class="fld" id="l_when_f"><label id="l_when_lb">언제였나요? <span style="font-weight:500">(늦게 적을 때만 바꿔 주세요)</span></label><div class="chips" id="l_when" role="group" aria-labelledby="l_when_lb"></div></div>
+        <div class="fld" id="l_n_f" hidden><label id="l_n_lb">몇 개비 피웠나요? <span style="font-weight:500">(선택)</span></label><div class="chips" id="l_nq" role="group" aria-labelledby="l_n_lb"></div>
+          <input type="number" id="l_n" min="1" max="999" inputmode="numeric" placeholder="그 밖의 수는 여기에" aria-labelledby="l_n_lb" style="margin-top:7px"><p class="sub" id="l_cost" aria-live="polite" hidden></p></div>
+        <div class="fld" id="l_when_f"><label id="l_when_lb">언제였나요? <span style="font-weight:500">(늦게 적을 때만 바꿔 주세요)</span></label><div class="chips" id="l_when" role="group" aria-labelledby="l_when_lb"></div>
+          <input type="time" id="l_when_t" aria-label="피운 시각 직접 고르기" style="margin-top:7px" hidden></div>
         <button class="btn" id="l_save">기록하기</button>
         <div class="tipcard" id="l_tip"><div class="t" id="l_tip_t"></div><div class="d" id="l_tip_d"></div><button class="btn sos" id="l_tip_sos" style="margin-top:10px;display:none"><svg aria-hidden="true" focusable="false"><use href="#i-timer"/></svg>5분만 버텨볼게요</button></div>
         <div class="tipcard hi" id="l_restart"><div class="t">이틀 연속 여러 번 피우셨네요</div><div class="d">금연 시작일을 오늘로 다시 정할까요? 지금까지 기록과 누적 금연 일수는 그대로 남아요. 그냥 이어가도 괜찮아요.</div>
@@ -648,7 +651,7 @@ html.big body{zoom:1.18;}
           </div>
           <ul class="rank" id="q_list" style="margin-top:8px"></ul></div></li>
         <li><span class="st ok">지금</span><div>홈 화면 바로가기<small>앱을 설치하면 아이콘을 길게 눌러 「당겨요」·「기록」으로 바로 들어와요. 기록이 빠를수록 잘 남아요.</small></div></li>
-        <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 · 시계 센서 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)와, 시계가 보낸 산소포화도·심박변이·안정시 심박·호흡수를 읽어 화면에 보여 줘요. 시계 센서 값은 허락한 것만 읽고, 숫자만 보여 줘요(진단이 아니에요). 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
+        <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 · 시계 센서 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)와, 시계가 보낸 산소포화도·심박변이·안정시 심박·호흡수를 읽어 화면에 보여 줘요. 시계 센서 값은 허락한 것만 읽고, 숫자만 보여 줘요(진단이 아니에요). 핏빗 같은 밴드도 그 앱(구글 헬스)에서 헬스 커넥트로 심박 공유를 켜 두면 같은 방법으로 읽혀요. 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
           <button class="btn ghost" id="d_health" style="margin-top:8px">건강 데이터 읽기</button><div class="sub" id="d_health_out"></div></div></li>
         <li id="d_na_row" style="display:none"><span class="st ok">앱</span><div>금주노트 열기<small>술·탄산음료·단 것과 맥박을 적는 금주노트를 이 앱 안에서 열어요. 기록은 두 앱이 따로 저장해요. 돌아올 때는 휴대폰의 뒤로 단추를 누르세요.</small>
           <button class="btn ghost" id="d_na" type="button" style="margin-top:8px">금주노트 열기</button></div></li>
@@ -995,7 +998,7 @@ html.big body{zoom:1.18;}
     $("h_att").textContent = st.attempts.length ? (st.attempts.length+1)+"회차 시도 · 누적 금연 "+Math.floor(acc/86400)+"일" : "";
     notifTick();
     var cigs = sec/86400*st.perDay;
-    $("h_cig").textContent = Math.floor(cigs).toLocaleString("ko-KR"); $("h_cig_l").textContent = KINDL[st.kind][2];
+    $("h_cig").textContent = Math.floor(cigs).toLocaleString("ko-KR"); $("h_cig_l").textContent = KINDL[st.kind][2]; $("h_smoked_l").textContent = st.kind === "liquid" ? "방금 피웠어요 · 빨리 적기" : "방금 한 "+KINDL[st.kind][3]+" 피웠어요 · 빨리 적기";
     $("h_money").textContent = won(st.kind==="liquid" ? sec/86400*st.price/7 : cigs/PACK*st.price);
     var lifeMin = cigs*MIN_PER_CIG;
     $("h_life").textContent = st.kind==="cig" ? (lifeMin < 1440 ? Math.floor(lifeMin/60)+"시간" : Math.floor(lifeMin/1440)+"일") : "—";
@@ -1102,15 +1105,32 @@ html.big body{zoom:1.18;}
     });
   }
   // 언제였나요 (2026-12-23 · 대표님 요청 「일기형 기록을 과학적 데이터로」) — 늦게 적으면 저장 순간이 아니라 그때 시각으로 남긴다(t). 적은 순간은 rt 에 (지금이면 없음)
-  var WHEN = [["지금",0],["15분 전",15],["30분 전",30],["1시간 전",60],["2시간 전",120]];
+  var WHEN = [["지금",0],["15분 전",15],["30분 전",30],["1시간 전",60],["2시간 전",120],["시각 직접",-1]];
   function whenChips(){
     $("l_when").innerHTML = WHEN.map(function(w,i){ return '<button type="button" class="chip'+(i===pick.when?' on':'')+'" aria-pressed="'+(i===pick.when?'true':'false')+'">'+w[0]+'</button>'; }).join("");
-    $("l_when").querySelectorAll(".chip").forEach(function(b,i){ b.onclick = function(){ pick.when = i; whenChips(); }; });
+    $("l_when").querySelectorAll(".chip").forEach(function(b,i){ b.onclick = function(){ pick.when = i; whenChips(); if(WHEN[i][1] < 0){ var d = new Date(); $("l_when_t").value = ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); $("l_when_t").focus(); } }; });
+    $("l_when_t").hidden = !(WHEN[pick.when] && WHEN[pick.when][1] < 0);
   }
+  // 「시각 직접」: 오늘 그 시각. 지금보다 뒤 시각이면 어제로 본다(밤 11시에 피운 것을 자정 넘어 적는 경우). 하루 안쪽만
+  function whenTime(now){ var m = /^(\d{1,2}):(\d{2})$/.exec($("l_when_t").value || ""); if(!m) return now; var d = new Date(now); d.setHours(+m[1], +m[2], 0, 0); if(d.getTime() > now) d.setDate(d.getDate() - 1); return d.getTime(); }
   // 피운 양 — 「결국 피웠어요」를 켰을 때만 (선택). 단위는 설정의 담배 종류(개비·스틱·퍼프)를 nk 로 같이 남긴다
   function unitOf(k){ return Object.prototype.hasOwnProperty.call(KINDL, k) ? KINDL[k][3] : ""; }   // 가져온 파일의 이상한 nk 에도 「undefined」가 찍히지 않게
-  function slipUi(){ var on = $("l_slip").checked; $("l_n_f").hidden = !on; if(!on) $("l_n").value = ""; $("l_n_lb").firstChild.textContent = "몇 "+KINDL[st.kind||"cig"][3]+" 피웠나요? "; }
+  // 일반 담배·궐련형은 한 번 눌러 1~5 (2026-12-23 · 대표님 요청 「개비 담배인 경우에 기록이 편하도록」), 액상은 퍼프라 숫자 칸만
+  function slipUi(){
+    var on = $("l_slip").checked, u = KINDL[st.kind||"cig"][3], few = (st.kind||"cig") !== "liquid";
+    $("l_n_f").hidden = !on; if(!on) $("l_n").value = "";
+    $("l_n_lb").firstChild.textContent = "몇 "+u+" 피웠나요? ";
+    $("l_nq").hidden = !few;
+    $("l_nq").innerHTML = few ? [1,2,3,4,5].map(function(n){ return '<button type="button" class="chip'+(+$("l_n").value===n?' on':'')+'" aria-pressed="'+(+$("l_n").value===n?'true':'false')+'" data-n="'+n+'">'+n+u+'</button>'; }).join("") : "";
+    $("l_nq").querySelectorAll(".chip").forEach(function(b){ b.onclick = function(){ var n = +b.dataset.n; $("l_n").value = (+$("l_n").value === n) ? "" : n; slipUi(); }; });
+    var nv = parseInt($("l_n").value, 10), per = few && st.price > 0 ? st.price / PACK : 0;   // 한 갑 = 20개비·20스틱
+    $("l_cost").hidden = !(on && per && nv >= 1);
+    if(on && per && nv >= 1) $("l_cost").textContent = "담배값으로 약 "+won(per * nv)+"어치예요 ("+nv+u+" · 한 갑 "+won(st.price)+" 기준).";
+  }
   $("l_slip").addEventListener("change", slipUi);
+  $("l_n").addEventListener("input", slipUi);
+  // 메인 「방금 한 개비 피웠어요」 — 기록 화면을 「피웠어요 · 1개비 · 지금」으로 채워 연다. 세기·기분만 고르면 저장
+  $("h_smoked").onclick = function(){ show("log"); resetForm(); $("l_slip").checked = true; $("l_n").value = "1"; slipUi(); try{ $("l_lv").scrollIntoView({block:"start"}); }catch(e){} toast("얼마나 당겼는지와 기분만 골라 주세요"); };
   function resetForm(){ pick={lv:null,mood:null,trig:[],cope:[],when:0}; chips("l_lv",LV,false,"lv"); chips("l_mood",MOOD,false,"mood"); chips("l_trig",TRIG,true,"trig"); chips("l_cope",COPE,true,"cope"); ["l_slip","l_other","l_avail"].forEach(function(i){ $(i).checked=false; }); whenChips(); $("l_when_f").hidden = false; slipUi(); }
   // 기록 직후 대처 문구 — 무작위 대신 기록한 상황 → 시간대 순으로 TIPS 안에서 고름 (VaccineNote-Park#79 VN-79-4, Smart-T 상황 맞춤)
   // TIPS 번호: 0 찬물 · 1 호흡 · 2 걷기(자리 옮기기) · 3 양치질 · 4 금연 이유 · 5 전화
@@ -1158,8 +1178,8 @@ html.big body{zoom:1.18;}
     if(!pick.mood) return toast("그때 기분을 골라 주세요");
     if(logWid){ var wsNow = wLoad(), wIt = null; if(wsNow) wsNow.items.forEach(function(x){ if(x.id === logWid) wIt = x; }); if(!wIt || wIt.ans){ wLeaveLog(); renderWatch(); toast("이 시계 물음은 다른 화면에서 이미 답했어요"); return; } }   /* 다른 탭이 먼저 저장했으면 같은 일을 두 번 적지 않는다 (Codex) */
     if(logAt && logSim){ wAnswerId(logWid, "yes"); wLeaveLog(); renderWatch(); toast("가상 시계 시험이라 기록에는 남기지 않았어요"); return; }   // 시험 답이 통계·상담 파일·연구 파일에 섞이지 않게
-    var now0 = Date.now(), ago = (!logAt && WHEN[pick.when]) ? WHEN[pick.when][1] : 0;
-    var r = {v:2, t:(logAt || (now0 - ago*60000)), lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
+    var now0 = Date.now(), wv = (!logAt && WHEN[pick.when]) ? WHEN[pick.when][1] : 0, tw = logAt || (wv < 0 ? whenTime(now0) : now0 - wv*60000), ago = logAt ? 0 : (now0 - tw > 0 ? 1 : 0);
+    var r = {v:2, t:tw, lv:pick.lv, mood:pick.mood, trig:pick.trig, other:$("l_other").checked, avail:$("l_avail").checked, cope:pick.cope, slip:$("l_slip").checked};
     if(ago) r.rt = now0;   // 적은 순간 — 그때와 적은 때의 차이(기억에 기댄 정도)를 나중에 볼 수 있게
     var nv = parseInt($("l_n").value, 10); if(r.slip && nv >= 1 && nv <= 999){ r.n = nv; r.nk = st.kind || "cig"; }
     if(logAt || ago){ var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++; st.logs.splice(ix, 0, r); }   // 시계가 본 지난 시각 — 최근 순 목록의 제자리에
