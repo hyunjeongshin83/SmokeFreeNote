@@ -1651,9 +1651,13 @@ html.big body{zoom:1.18;}
     $("st_win_svg").innerHTML = T.winSvg(m.mean, "피운 때 앞뒤 30분 동안 5분 간격 평균 심박 선 그래프");
     $("st_win_cmp").textContent = (m.pre != null && m.post != null) ? "피우기 전 30분 평균 "+Math.round(m.pre*10)/10+" bpm, 뒤 30분 평균 "+Math.round(m.post*10)/10+" bpm 이에요"+(m.n < 3 ? ". 기록이 3건보다 적어 들쭉날쭉할 수 있어요." : ".") : "";
   }
+  function hrwN(r){ return Array.isArray(r.hrw) ? r.hrw.filter(function(v){ return typeof v === "number"; }).length : 0; }
+  var winTried = {};   // 이 화면에서 읽어 본 횟수 — 덜 읽어 본 기록부터 묻는다(같은 20건에 막혀 더 오래된 기록을 못 읽지 않게 · Codex #136)
   function fetchWins(quiet){
     if(!canWin()) return;
-    var now = Date.now(), ts = st.logs.filter(function(r){ return r && r.slip && typeof r.t === "number" && r.t >= now - 7*864e5 && r.t + 31*60000 <= now && !(window.Trend && window.Trend.winMean([r]).n); }).map(function(r){ return r.t; }).slice(0, 20);
+    var now = Date.now(), ts = st.logs.filter(function(r){ return r && r.slip && typeof r.t === "number" && r.t >= now - 7*864e5 && r.t + 31*60000 <= now && hrwN(r) < 13; })   // 13칸이 다 차지 않은 기록은 다시 읽는다(시계가 나중에 동기화해도 채워지게 · Codex #136)
+      .sort(function(a, b){ return ((winTried[a.t] || 0) - (winTried[b.t] || 0)) || (hrwN(a) - hrwN(b)) || (b.t - a.t); }).map(function(r){ return r.t; }).slice(0, 20);
+    ts.forEach(function(t){ winTried[t] = (winTried[t] || 0) + 1; });
     if(!ts.length){ if(!quiet) toast("가져올 피운 기록이 없어요 (최근 7일 · 30분 지난 기록만)"); return; }
     try{ window.Native.readHrWindows(JSON.stringify(ts)); if(!quiet) toast("심박을 읽는 중이에요"); }catch(e){ if(!quiet) toast("심박을 읽지 못했어요"); }
   }
@@ -1663,7 +1667,8 @@ html.big body{zoom:1.18;}
     st.logs.forEach(function(r){
       var a = r && res[String(r.t)]; if(!Array.isArray(a) || a.length !== 13) return;
       var c = a.map(function(v){ return (typeof v === "number" && isFinite(v) && v >= 25 && v <= 250) ? Math.round(v) : null; });
-      if(c.filter(function(v){ return v != null; }).length >= 4){ r.hrw = c; got++; }   // 4칸 미만이면 붙이지 않고 다음에 다시 읽는다(시계 동기화가 늦을 수 있어서)
+      var cn = c.filter(function(v){ return v != null; }).length;
+      if(cn >= 4 && cn > hrwN(r)){ r.hrw = c; got++; }   // 4칸 미만이거나 이미 붙은 것보다 덜 찼으면 그대로 두고 다음에 다시 읽는다(시계 동기화가 늦을 수 있어서)
     });
     if(got) save();
     renderWin(); toast(got ? "피운 기록 "+got+"건에 심박을 붙였어요" : "그 시각의 심박이 아직 없어요. 시계·밴드 앱을 동기화한 뒤 다시 해 주세요");
