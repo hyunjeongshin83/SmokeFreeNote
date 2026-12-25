@@ -32,5 +32,12 @@
         <service android:name=".SenseService" android:exported="false" android:foregroundServiceType="health" />
         <!-- 「드셨나요?」 알림에서 고른 답을 받습니다 (밖에서 부를 수 없음 · Ask.kt) -->
         <receiver android:name=".AnswerReceiver" android:exported="false" />
+        <!-- 휴대폰이 답을 저장한 뒤 보내는 「받았어요」를 받습니다. 이것을 받아야 보낸 것으로 칩니다 (Ask.kt · AckListener) -->
+        <service android:name=".AckListener" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/smokefree/answer-ack" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

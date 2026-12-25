@@ -2,6 +2,7 @@ package kr.medit.smokefreenote
 
 import android.content.Context
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,6 +32,7 @@ class WatchListener : WearableListenerService() {
            what 은 soju·beer·soda·sugar·no 중 하나. 이 폰의 앱 저장소 파일(files/watch-answers.json)에 id 로 합쳐 최근 300개만 두고,
            화면이 열리면 window.onWatchAnswers([...]) 로 넘깁니다. 화면(금주노트)도 id 로 중복을 거릅니다. 서버로 보내지 않습니다. */
         const val ANSWER_PATH = "/smokefree/answer"
+        const val ACK_PATH = "/smokefree/answer-ack"   // 파일에 쓴 뒤에만 시계에 「받았어요」(id 목록) — 시계는 이것을 받아야 보낸 것으로 칩니다
         private const val ANSWERS = "watch-answers.json"
         private val WHAT = setOf("soju", "beer", "soda", "sugar", "no")
         @Volatile var liveAnswers: ((String) -> Unit)? = null
@@ -51,7 +53,7 @@ class WatchListener : WearableListenerService() {
             for (i in 0 until all.length()) all.optJSONObject(i)?.let { byId[it.optString("id")] = it }
             for (i in 0 until got.length()) got.getJSONObject(i).let { byId[it.optString("id")] = it }
             val keep = JSONArray(); byId.values.toList().takeLast(300).forEach { keep.put(it) }
-            try { File(c.filesDir, ANSWERS).writeText(keep.toString()) } catch (_: Exception) {}
+            try { File(c.filesDir, ANSWERS).writeText(keep.toString()) } catch (_: Exception) { return null }   // 못 썼으면 받았다고 하지 않음 → 시계가 다시 보냄
             return got.toString()
         }
 
@@ -100,7 +102,13 @@ class WatchListener : WearableListenerService() {
     }
 
     override fun onMessageReceived(e: MessageEvent) {
-        if (e.path == ANSWER_PATH) { val items = saveAnswers(this, e.data) ?: return; liveAnswers?.invoke(items); return }
+        if (e.path == ANSWER_PATH) {
+            val items = saveAnswers(this, e.data) ?: return
+            val ids = JSONArray(); val ats = JSONArray()
+            try { val a = JSONArray(items); for (i in 0 until a.length()) { val o = a.getJSONObject(i); ids.put(o.optString("id")); ats.put(o.optLong("at")) } } catch (_: Exception) {}
+            Wearable.getMessageClient(this).sendMessage(e.sourceNodeId, ACK_PATH, JSONObject().put("v", 1).put("ids", ids).put("ats", ats).toString().toByteArray(Charsets.UTF_8))
+            liveAnswers?.invoke(items); return
+        }
         if (e.path != PATH) return
         val cb = live
         if (cb != null) cb(e.data) else keep(this, e.data)

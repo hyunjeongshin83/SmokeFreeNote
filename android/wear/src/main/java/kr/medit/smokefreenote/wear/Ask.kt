@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,6 +24,7 @@ import org.json.JSONObject
  */
 object Ask {
     const val PATH = "/smokefree/answer"
+    const val ACK_PATH = "/smokefree/answer-ack"
     private const val PREF = "ask"; private const val K_ON = "on"; private const val K_SNOOZE = "snooze"; private const val K_ITEMS = "items"
     private const val CH = "ask"; private const val NOTE = 2
     private const val MAX = 200
@@ -83,23 +86,27 @@ object Ask {
 
     @Synchronized fun unsentCount(c: Context): Int { val a = load(c); var n = 0; for (i in 0 until a.length()) if (!a.getJSONObject(i).optBoolean("sent")) n++; return n }
 
-    /** 보내지 못한 답을 휴대폰으로 — 이어진 기기가 없으면 그대로 두었다가 다음에 다시 보냅니다 */
+    /** 보내지 못한 답을 휴대폰으로 — 이어진 기기가 없으면 그대로 두었다가 다음에 다시 보냅니다.
+     *  sendMessage 의 성공은 「보낼 줄에 넣음」일 뿐이라(전달 보장 없음) 여기서는 보낸 표시를 하지 않고,
+     *  휴대폰이 파일에 쓴 뒤 돌려주는 /smokefree/answer-ack 를 받아야(AckListener) 보낸 것으로 칩니다. 그 전까지는 10초마다 다시 보냅니다(휴대폰이 id 로 합침). */
     fun sync(c: Context) {
-        val a = load(c); val items = JSONArray(); val ids = HashSet<String>()
-        for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (!o.optBoolean("sent")) { items.put(JSONObject().put("id", o.optString("id")).put("t", o.optLong("t")).put("what", o.optString("what")).put("at", o.optLong("at"))); ids += o.optString("id") } }
+        val a = load(c); val items = JSONArray()
+        for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (!o.optBoolean("sent")) items.put(JSONObject().put("id", o.optString("id")).put("t", o.optLong("t")).put("what", o.optString("what")).put("at", o.optLong("at"))) }
         if (items.length() == 0) return
         val bytes = JSONObject().put("v", 1).put("items", items).toString().toByteArray(Charsets.UTF_8)
         Wearable.getNodeClient(c).connectedNodes.addOnSuccessListener { nodes ->
             nodes.forEach { node ->
-                Wearable.getMessageClient(c).sendMessage(node.id, PATH, bytes).addOnSuccessListener { markSent(c, ids) }
+                Wearable.getMessageClient(c).sendMessage(node.id, PATH, bytes)
             }
         }
     }
 
-    @Synchronized private fun markSent(c: Context, ids: Set<String>) {
-        val a = load(c)
-        for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("id") in ids) o.put("sent", true) }
-        save(c, a)
+    /** 휴대폰이 「받았어요」 한 id 만 보낸 것으로 — 그 사이 같은 동작의 답을 바꿨으면(at 이 더 늦음) 바뀐 답은 다시 보냅니다 */
+    @Synchronized fun acked(c: Context, ids: Set<String>, ats: Map<String, Long>) {
+        val a = load(c); var hit = false
+        for (i in 0 until a.length()) { val o = a.getJSONObject(i); val id = o.optString("id")
+            if (id in ids && (ats[id] ?: 0L) >= o.optLong("at")) { o.put("sent", true); hit = true } }
+        if (hit) save(c, a)
     }
 }
 
@@ -111,5 +118,19 @@ class AnswerReceiver : BroadcastReceiver() {
         Ask.record(c, t, what)
         Ask.cancel(c)
         Ask.sync(c)
+    }
+}
+
+/** 휴대폰의 「받았어요」(/smokefree/answer-ack, {"v":1,"ids":[…]}) — 시계 앱이 닫혀 있어도 받습니다 */
+class AckListener : WearableListenerService() {
+    override fun onMessageReceived(e: MessageEvent) {
+        if (e.path != Ask.ACK_PATH) return
+        val ids = HashSet<String>(); val ats = HashMap<String, Long>()
+        try {
+            val o = JSONObject(String(e.data, Charsets.UTF_8)); val a = o.optJSONArray("ids") ?: return; val t = o.optJSONArray("ats")
+            for (i in 0 until minOf(a.length(), 300)) { val id = a.optString(i); if (!id.startsWith("w")) continue
+                ids += id; ats[id] = t?.optLong(i, 0L) ?: 0L }   // at 이 없으면 0 → 시계의 답이 더 늦은 것으로 보고 다시 보냄
+        } catch (_: Exception) { return }
+        if (ids.isNotEmpty()) Ask.acked(this, ids, ats)
     }
 }

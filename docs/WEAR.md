@@ -9,7 +9,7 @@
 시계 SenseService  가속도(중력 포함) 25번/초 (깨우는 가속도계 · 하드웨어가 10초씩 모아 깨움)
   └ Gesture.kt  wristgesture.js 와 같은 규칙 · 마시기 값(minCount 2 · gapMax 300초 · 30분 쉼)
   └ Ask.kt  진동 + 알림 「드셨나요?」 — 소주 · 맥주 · 탄산 · 단 것 · 아니에요 · 1시간 묻지 않기 (10분 뒤 닫힘)
-       고른 답 {id, t, what, at} 를 시계 안에 최근 200개 → 휴대폰과 이어지면 /smokefree/answer 로 보내고 보낸 표시
+       고른 답 {id, t, what, at} 를 시계 안에 최근 200개 → 휴대폰과 이어지면 /smokefree/answer 로 보냄. 휴대폰이 파일에 쓴 뒤 /smokefree/answer-ack 로 「받았어요」를 돌려줘야 보낸 표시 (그 전까지 10초마다 다시 · 휴대폰이 id 로 합침)
 휴대폰 WatchListener  files/watch-answers.json 에 id 로 합쳐 최근 300개 (앱이 닫혀 있어도 받음)
   └ MainActivity  화면이 열릴 때마다 window.onWatchAnswers([...])
 금주노트  soju·beer → 그 시각 1잔 기록 · soda·sugar → 탄산·단 것 기록 · no → 남기지 않음 (받은 id 는 nonalcohol.watchans.v1 로 한 번만)
