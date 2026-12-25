@@ -62,7 +62,15 @@ connect(){
   adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1; sleep 3
   A=$(adb mdns services 2>/dev/null | grep _adb-tls-connect | grep -Eo '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | sort -u)
   [ "$(printf '%s\n' "$A" | grep -c .)" = 1 ] || A=""
-  if [ -n "$A" ]; then say "[잇기] 시계를 찾았어요."
+  if [ -n "$A" ] && [ -n "$ip" ] && [ "${A%:*}" = "$ip" ]; then say "[잇기] 시계를 찾았어요."
+  elif [ -n "$A" ]; then   # 지난 시계 IP 가 아니면(새 와이파이 · 다른 기기일 수 있음) 사람에게 확인받습니다 (Codex #143)
+    say "[잇기] 같은 와이파이에서 무선 디버깅 기기를 찾았어요: $A"
+    y=$(ask "      시계 무선 디버깅 첫 화면의 「IP 주소 및 포트」와 같으면 엔터, 다르면 시계 숫자를 넣어 주세요 → ")
+    if [ -n "$y" ]; then
+      case "$y" in *:*) ;; [0-9]*) y="${A%:*}:$y" ;; esac
+      is_addr "$y" || y=$(ask_addr "무선 디버깅 첫" "${A%:*}") || stop "주소를 받지 못했어요." "시계 무선 디버깅 첫 화면 맨 위의 숫자를 넣어 주세요."
+      A="$y"
+    fi
   else
     say "[잇기] 시계에서 설정 > 개발자 옵션 > 무선 디버깅을 열어 주세요. 「새 기기와 페어링」은 아직 누르지 마세요."
     A=$(ask_addr "무선 디버깅 첫" "$ip") || stop "주소를 받지 못했어요." "시계 무선 디버깅 첫 화면 맨 위의 숫자를 넣어 주세요."
