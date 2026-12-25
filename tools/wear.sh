@@ -97,7 +97,7 @@ run_test(){
   local D="$CONN"
   adb -s "$D" shell dumpsys activity services "$PKG" 2>/dev/null | grep -q SenseService \
     || stop "시계 앱이 손 움직임을 모으고 있지 않아요." "시계에서 금연·금주노트 앱을 열고 「켜기」를 누른 뒤 wear test 를 다시 해 주세요."
-  adb -s "$D" shell run-as "$PKG" ls files >/dev/null 2>&1 \
+  adb -s "$D" shell run-as "$PKG" id >/dev/null 2>&1 \
     || stop "시계 앱 파일을 읽을 수 없어요." "시계 앱을 최신 시험판으로 다시 깔아 주세요 (설치 줄 한 번)."
   say "[시험] 시계 앱이 모으는 중이에요. 시계를 찬 손으로 아래 순서대로 해 주세요."
   T0=$(date +%s)
@@ -118,14 +118,14 @@ run_test(){
     NR>1 && $1>=a && $1<=b {
       k=int(($1-a)/10000); n[k]++; m=sqrt($2*$2+$3*$3+$4*$4); s[k]+=m; q[k]+=m*m
       e=atan2(($2<0?-$2:$2), sqrt($3*$3+$4*$4))*57.2958; es[k]+=e; if(e>em[k]) em[k]=e; if(k>K) K=k }
-    END { for(k=0;k<=K;k++) if(n[k]) { mu=s[k]/n[k]; v=q[k]/n[k]-mu*mu; if(v<0)v=0; printf "%3d~%3d초  %4d  %4.1f   %5.2f   %3.0f° · %3.0f°\n", k*10, k*10+10, n[k], n[k]/10, sqrt(v), es[k]/n[k], em[k] } }' "$OUT"
+    END { L=(b-a)/1000; for(k=0;k<=K;k++) if(n[k]) { e2=k*10+10; if(e2>L) e2=L; w=e2-k*10; if(w<=0) w=10; mu=s[k]/n[k]; v=q[k]/n[k]-mu*mu; if(v<0)v=0; printf "%3d~%3d초  %4d  %4.1f   %5.2f   %3.0f° · %3.0f°\n", k*10, e2, n[k], n[k]/w, sqrt(v), es[k]/n[k], em[k] } }' "$OUT"   # 마지막 구간은 실제 길이로 나눔 (Codex #143)
   # 맥박 (시험판 · 시계에서 신체 센서를 허용했을 때만 생김) — 숫자만 보입니다
   adb -s "$D" shell run-as "$PKG" cat files/test_hr.csv > "$HR_OUT" 2>/dev/null
   if awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) 'NR>1 && $1>=a && $1<=b {f=1} END{exit !f}' "$HR_OUT" 2>/dev/null; then
     say "구간      맥박(평균 · 가장 낮음~높음, 번/분)"
     awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) '
       NR>1 && $1>=a && $1<=b { k=int(($1-a)/10000); n[k]++; s[k]+=$2; if(!(k in lo)||$2<lo[k]) lo[k]=$2; if($2>hi[k]) hi[k]=$2; if(k>K) K=k }
-      END { for(k=0;k<=K;k++) if(n[k]) printf "%3d~%3d초  %3.0f · %d~%d\n", k*10, k*10+10, s[k]/n[k], lo[k], hi[k] }' "$HR_OUT"
+      END { L=(b-a)/1000; for(k=0;k<=K;k++) if(n[k]) { e2=k*10+10; if(e2>L) e2=L; printf "%3d~%3d초  %3.0f · %d~%d\n", k*10, e2, s[k]/n[k], lo[k], hi[k] } }' "$HR_OUT"
   else say "맥박: 이번에는 값이 없어요 (시계에서 「신체 센서」를 허용하지 않았거나, 시계가 손목에 꼭 닿지 않았어요)."; fi
   command -v node >/dev/null 2>&1 || { say "      감지 코드를 돌릴 node 를 설치해요 (한 번만)…"; pkg install -y nodejs >/dev/null 2>&1; }
   if command -v node >/dev/null 2>&1 && curl -fsSL -o "$HOME/.wear_detector.js" "$DET_URL"; then
