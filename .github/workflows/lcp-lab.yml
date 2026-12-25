@@ -26,3 +26,8 @@ jobs:
           sleep 2
           node tools/lab/lcp-lab.mjs | tee /tmp/lab-out.txt
           sed -n '/=== RESULT ===/,$p' /tmp/lab-out.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: 공개 화면 재기 (GitHub Pages)
+        env:
+          BASE: https://hyunjeongshin83.github.io
+          VARIANTS: '[{"id":"live-sf-app","path":"/SmokeFreeNote/SmokeFree_app.html"},{"id":"live-na-app","path":"/NonAlcoholNote/NonAlcohol_app.html"},{"id":"live-na-index","path":"/NonAlcoholNote/"}]'
+        run: node tools/lab/lcp-lab.mjs | tee /tmp/live-out.txt
