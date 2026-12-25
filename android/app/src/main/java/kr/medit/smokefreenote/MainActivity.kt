@@ -53,6 +53,7 @@ import java.io.File
  *   alcoholHealthState() · requestAlcoholHealth() · writeAlcohol(json)  금주노트 「마셨어요」를 Health Connect 음주 칸에 남김 (AlcoholHealth.kt · 2026-12-25).
  *                      사람이 금주노트에서 켤 때만 권한을 묻고, 결과는 window.onNativeAlcohol(json) 으로 돌려줍니다. 그 칸이 없는 휴대폰은 "unsupported".
  *   (시계) 픽셀 워치 시계 앱(wear/)이 보낸 손목 가속도를 window.onWatchSamples([{t, ax, ay, az}]) 로 넘깁니다 (WatchListener.kt · 2026-12-25).
+ *         새 시계 앱은 시계 안에서 감지하고, 사람이 고른 답만 window.onWatchAnswers([{id, t, what, at}]) 로 넘깁니다.
  *                      화면이 닫혀 있던 동안 받은 것은 화면이 다시 열릴 때 한꺼번에 넘깁니다. 손 움직임을 보고 묻는 일은 화면이 합니다.
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
@@ -255,16 +256,25 @@ class MainActivity : ComponentActivity() {
         if (want.contains("/na/") != inNa) { pageReady = false; web.loadUrl("https://$APP_HOST/$want") }
     }
 
-    private fun flushWatch() { if (pageReady) WatchListener.drain(this).forEach { watchToWeb(it) } }
+    private fun flushWatch() {
+        if (!pageReady) return
+        WatchListener.drain(this).forEach { watchToWeb(it) }
+        answersToWeb(WatchListener.answers(this).toString())   // 시계가 고른 답 — 화면이 id 로 중복을 거릅니다
+    }
+    private fun answersToWeb(json: String) {
+        runOnUiThread { if (this::web.isInitialized && pageReady) web.evaluateJavascript("window.onWatchAnswers && window.onWatchAnswers($json)", null) }
+    }
 
     override fun onResume() {
         super.onResume()
         WatchListener.live = { b -> if (pageReady) watchToWeb(b) else WatchListener.keep(this, b) }
+        WatchListener.liveAnswers = { j -> answersToWeb(j) }   // 저장은 이미 했으니, 화면이 아직이면 열릴 때 flushWatch 가 다시 넘깁니다
         flushWatch()
     }
 
     override fun onPause() {
         WatchListener.live = null
+        WatchListener.liveAnswers = null
         super.onPause()
     }
 
@@ -329,6 +339,23 @@ class MainActivity : ComponentActivity() {
                 val asked = getSharedPreferences("health", MODE_PRIVATE).getBoolean("sensorAsked", false)
                 if (health.hasEveryPermission() || (asked && health.hasAllPermissions())) pushHealth()
                 else askHealth.launch(health.permissions)
+            }
+        }
+        /** 맥박·심박 변이 그래프 (금주노트 hrline.js · 2026-12-25) — json {from, to, bin}(ms). 결과는 window.onNativeHrSeries({hr:[[t,bpm]…], hrv:[[t,ms]…]})
+         *  권한이 없으면 {"error":"permission"}, 헬스 커넥트가 없으면 {"error":"unavailable"}. 숫자만 · 판정 없음 · 저장하지 않음 */
+        @JavascriptInterface fun readHrSeries(json: String) {
+            val q = runCatching { org.json.JSONObject(json) }.getOrNull()
+            val now = System.currentTimeMillis()
+            val to = q?.optLong("to", now)?.takeIf { it > 0 } ?: now
+            val from = (q?.optLong("from", to - 86_400_000L)?.takeIf { it > 0 } ?: (to - 86_400_000L)).coerceAtLeast(to - 8 * 86_400_000L)   // 최대 8일
+            val bin = (q?.optLong("bin", 300_000L) ?: 300_000L).coerceIn(60_000L, 3_600_000L)
+            lifecycleScope.launch {
+                val res = try {
+                    if (!health.isAvailable()) """{"error":"unavailable"}"""
+                    else if (!health.hasAllPermissions()) """{"error":"permission"}"""
+                    else health.readHrSeries(from, to, bin).toString()
+                } catch (e: Exception) { """{"error":"read"}""" }
+                runOnUiThread { web.evaluateJavascript("window.onNativeHrSeries && window.onNativeHrSeries($res)", null) }
             }
         }
         /** 피운 기록 앞뒤 30분 심박 — json 은 기록 시각(ms) 배열. 결과는 window.onNativeHrWindows({…}) 로 (권한이 없으면 {"error":…}) */

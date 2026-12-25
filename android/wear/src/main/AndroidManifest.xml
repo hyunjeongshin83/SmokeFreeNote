@@ -3,7 +3,7 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <!-- 가속도는 권한이 필요 없습니다. 화면이 꺼져도 모으려면 앞쪽 서비스(건강 종류)가 필요하고, 그 종류는 활동 인식 권한을 요구합니다.
-         위치·마이크는 쓰지 않습니다. 모은 가속도는 휴대폰 앱으로만 갑니다(서버 없음).
+         위치·마이크는 쓰지 않습니다. 가속도는 시계 안에서만 쓰고(Gesture.kt), 휴대폰에는 사람이 고른 답만 갑니다(서버 없음).
          심박(BODY_SENSORS)은 시험판에서 사람이 허용했을 때만 시계 안 시험 파일에 남기고, 휴대폰으로 보내지 않습니다. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="false"
@@ -29,5 +30,14 @@
         </activity>
 
         <service android:name=".SenseService" android:exported="false" android:foregroundServiceType="health" />
+        <!-- 「드셨나요?」 알림에서 고른 답을 받습니다 (밖에서 부를 수 없음 · Ask.kt) -->
+        <receiver android:name=".AnswerReceiver" android:exported="false" />
+        <!-- 휴대폰이 답을 저장한 뒤 보내는 「받았어요」를 받습니다. 이것을 받아야 보낸 것으로 칩니다 (Ask.kt · AckListener) -->
+        <service android:name=".AckListener" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/smokefree/answer-ack" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
