@@ -19,8 +19,10 @@ try{ if(/[?&]clsdebug\b/.test(location.search)){ var __c = {sum:0, rows:[]}, __t
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<!-- 글꼴 CSS 는 첫 그림을 막지 않게 나중에 입힘(media=print → 다 받으면 all). 처음엔 기기 글꼴로 그리고, 줄 높이를 숫자로 정해 두어 바뀌어도 밀리지 않음. 같은 조건(휴대폰·CPU 4배·느린 4G)에서 세 번씩 잰 실험: tools/lab · 2026-12-26 -->
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css"></noscript>
 <style>
 /* 브랜드 색 var(--brand) (금연노트 · 2026-09-28 확정). WCAG 상대휘도 대비:
    --g6 var(--brand) 글자 / 흰 바탕 6.53:1 · / --g0 var(--g0) 바탕 6.02:1 · / --g1 var(--g1) 5.43:1
@@ -761,6 +763,8 @@ html.big body{zoom:1.18;}
 
 <div class="toast" id="toast" role="status"></div>
 
+<script>/* 첫 그림 빨리(LCP): 큰 스크립트를 읽기 전에, 기록이 없는 처음 방문이면 시작 화면을 먼저 켠다. 뒤의 show() 가 같은 화면을 다시 정하고, 기록이 있으면 손대지 않는다 */
+try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 = JSON.parse(localStorage.getItem("smokefree.v1")); }catch(e){} if(!(s0 && s0.start)){ var e0 = document.getElementById("v-start"); if(e0) e0.classList.add("on"); } } }catch(e){}</script>
 <script src="vendor/qrcodejs-1.0.0.min.js"></script>
 <!-- 연구용 Drive 저장 — 기본값 꺼짐. research-config.js 가 비어 있으면 아무 데도 접속하지 않고 화면에도 보이지 않음 (docs/RESEARCH-EXPORT.md) -->
 <script src="research-config.js"></script>
