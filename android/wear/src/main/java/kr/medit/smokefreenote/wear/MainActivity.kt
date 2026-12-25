@@ -44,6 +44,9 @@ class MainActivity : Activity() {
         val need = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.ACTIVITY_RECOGNITION
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.POST_NOTIFICATIONS
+        // 시험판에서만 심박을 묻습니다 (허용하지 않아도 가속도는 그대로 모읍니다)
+        val testable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (testable && checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.BODY_SENSORS
         if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), 1); return }
         start()
     }

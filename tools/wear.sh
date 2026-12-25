@@ -9,11 +9,12 @@
 # 시험한 기기: 휴대폰 갤럭시 Z 플립4 + 픽셀 워치 5 (2026-12-25, 사용자 실제 실행). 휴대폰 핫스팟으로 이은 경우는 아직 시험하지 못했습니다.
 # 블루투스만으로는 안 됩니다: Wear OS 3 부터 블루투스 디버깅이 없습니다. 휴대폰과 시계가 같은 와이파이(또는 휴대폰 핫스팟)에 있어야 합니다.
 # 기억하는 것: 마지막으로 이은 시계 IP 하나 ($HOME/.wear_last). 페어링 코드·계정·위치·기기 번호는 적어 두지 않습니다.
-# 시험 자료는 이 휴대폰 안($HOME/wear_test.csv)에만 남고 어디로도 보내지 않습니다. 결과는 측정값과 동작 횟수뿐이고 판정하지 않습니다.
+# 시험 자료는 이 휴대폰 안($HOME/wear_test.csv · 맥박은 wear_test_hr.csv)에만 남고 어디로도 보내지 않습니다. 결과는 측정값과 동작 횟수뿐이고 판정하지 않습니다.
 set -u
 PKG="kr.medit.smokefreenote"
 LAST="$HOME/.wear_last"
 OUT="$HOME/wear_test.csv"
+HR_OUT="$HOME/wear_test_hr.csv"
 DET_URL="https://raw.githubusercontent.com/hyunjeongshin83/NonAlcoholNote/main/wristgesture.js"
 SECS="${WEAR_TEST_SECS:-60}"
 { exec 3< "${WEAR_TTY:-/dev/tty}"; } 2>/dev/null || exec 3<&0
@@ -118,6 +119,14 @@ run_test(){
       k=int(($1-a)/10000); n[k]++; m=sqrt($2*$2+$3*$3+$4*$4); s[k]+=m; q[k]+=m*m
       e=atan2(($2<0?-$2:$2), sqrt($3*$3+$4*$4))*57.2958; es[k]+=e; if(e>em[k]) em[k]=e; if(k>K) K=k }
     END { for(k=0;k<=K;k++) if(n[k]) { mu=s[k]/n[k]; v=q[k]/n[k]-mu*mu; if(v<0)v=0; printf "%3d~%3d초  %4d  %4.1f   %5.2f   %3.0f° · %3.0f°\n", k*10, k*10+10, n[k], n[k]/10, sqrt(v), es[k]/n[k], em[k] } }' "$OUT"
+  # 맥박 (시험판 · 시계에서 신체 센서를 허용했을 때만 생김) — 숫자만 보입니다
+  adb -s "$D" shell run-as "$PKG" cat files/test_hr.csv > "$HR_OUT" 2>/dev/null
+  if awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) 'NR>1 && $1>=a && $1<=b {f=1} END{exit !f}' "$HR_OUT" 2>/dev/null; then
+    say "구간      맥박(평균 · 가장 낮음~높음, 번/분)"
+    awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) '
+      NR>1 && $1>=a && $1<=b { k=int(($1-a)/10000); n[k]++; s[k]+=$2; if(!(k in lo)||$2<lo[k]) lo[k]=$2; if($2>hi[k]) hi[k]=$2; if(k>K) K=k }
+      END { for(k=0;k<=K;k++) if(n[k]) printf "%3d~%3d초  %3.0f · %d~%d\n", k*10, k*10+10, s[k]/n[k], lo[k], hi[k] }' "$HR_OUT"
+  else say "맥박: 이번에는 값이 없어요 (시계에서 「신체 센서」를 허용하지 않았거나, 시계가 손목에 꼭 닿지 않았어요)."; fi
   command -v node >/dev/null 2>&1 || { say "      감지 코드를 돌릴 node 를 설치해요 (한 번만)…"; pkg install -y nodejs >/dev/null 2>&1; }
   if command -v node >/dev/null 2>&1 && curl -fsSL -o "$HOME/.wear_detector.js" "$DET_URL"; then
     node -e '
