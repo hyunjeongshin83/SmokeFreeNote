@@ -44,7 +44,10 @@ curl -fsSL -o "$APK" "$APK_URL" || stop "시계 앱 파일을 받지 못했어�
 adb start-server >/dev/null 2>&1
 say ""
 # 같은 와이파이에서 시계를 먼저 찾아봅니다 (adb mdns). 휴대폰에 따라 안 될 수 있어 못 찾으면 묻습니다
-found(){ adb mdns services 2>/dev/null | grep "$1" | grep -Eo '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | head -1; }
+# found 서비스 [IP]: 하나만 찾았을 때만 그 주소. 여러 개(다른 기기)면 빈칸 → 사람에게 묻습니다 (Codex #140)
+found(){ local a; a=$(adb mdns services 2>/dev/null | grep "$1" | grep -Eo '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | sort -u)
+  [ -n "${2:-}" ] && a=$(printf '%s\n' "$a" | grep "^$2:")
+  [ "$(printf '%s\n' "$a" | grep -c .)" = 1 ] && printf '%s' "$a"; }
 export ADB_MDNS_OPENSCREEN=1; adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1; sleep 2
 C=$(found _adb-tls-connect)
 if [ -n "$C" ]; then
@@ -62,8 +65,12 @@ if [ "$state" != "device" ]; then
   say "      이 휴대폰과 아직 페어링이 안 됐어요. 한 번만 페어링해요."
   say ""
   say "[4/5] 시계에서 무선 디버깅 > 「새 기기와 페어링」을 누르면 코드와 주소가 나와요."
-  P=$(found _adb-tls-pairing)
-  if [ -n "$P" ]; then say "      페어링 주소를 찾았어요: $P"; else P=$(ask "      그 화면의 「IP 주소 및 포트」 → "); fi
+  P=$(found _adb-tls-pairing "${C%:*}")   # 고른 시계와 같은 IP 의 페어링 주소만
+  if [ -n "$P" ]; then
+    say "      페어링 주소를 찾았어요: $P"
+    y=$(ask "      「새 기기와 페어링」 화면의 「IP 주소 및 포트」와 같으면 엔터, 다르면 그 숫자를 넣어 주세요 → ")
+    [ -n "$y" ] && P="$y"
+  else P=$(ask "      그 화면의 「IP 주소 및 포트」 → "); fi
   is_addr "$P" || stop "주소 모양이 달라요 ($P)." "「새 기기와 페어링」 화면의 주소를 넣어 주세요 (첫 화면 주소와 포트가 달라요)."
   K=$(ask "      그 화면의 「Wi-Fi 페어링 코드」 6자리 → ")
   printf '%s' "$K" | grep -Eq '^[0-9]{6}$' || stop "코드는 숫자 6자리예요." "「새 기기와 페어링」 화면의 코드를 다시 넣어 주세요."
