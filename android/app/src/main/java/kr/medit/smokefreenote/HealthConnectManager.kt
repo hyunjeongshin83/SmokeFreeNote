@@ -138,6 +138,26 @@ class HealthConnectManager(private val context: Context) {
         return avg(recs.map { it.rate })
     }
 
+    /** 맥박·심박 변이 그래프 (2026-12-25 · 대표님 「넹」) — [from, to] 의 심박을 bin 칸마다 평균(정수 bpm)으로, 심박 변이(RMSSD ms)는 잰 그대로.
+     *  출처 앱은 가리지 않습니다. 심박 변이 권한이 없으면 hrv 는 빈 배열입니다. 돌려주는 모양: {"hr":[[t,bpm]…], "hrv":[[t,ms]…]} — 숫자만 */
+    suspend fun readHrSeries(fromMs: Long, toMs: Long, bin: Long): JSONObject {
+        val from = Instant.ofEpochMilli(fromMs); val to = Instant.ofEpochMilli(toMs)
+        val sums = java.util.TreeMap<Long, DoubleArray>()   // 칸 시작 → [합, 개수]
+        for (rec in readAll(HeartRateRecord::class, from, to)) for (smp in rec.samples) {
+            val t = smp.time.toEpochMilli(); if (t < fromMs || t > toMs) continue
+            val k = fromMs + Math.floorDiv(t - fromMs, bin) * bin
+            val a = sums.getOrPut(k) { DoubleArray(2) }; a[0] += smp.beatsPerMinute.toDouble(); a[1] += 1.0
+        }
+        val hr = org.json.JSONArray()
+        for ((k, a) in sums) hr.put(org.json.JSONArray().put(k + bin / 2).put(Math.round(a[0] / a[1]).toInt()))
+        val hrv = org.json.JSONArray()
+        try {
+            for (r in readAll(HeartRateVariabilityRmssdRecord::class, from, to).sortedBy { it.time })
+                hrv.put(org.json.JSONArray().put(r.time.toEpochMilli()).put(Math.round(r.heartRateVariabilityMillis * 10.0) / 10.0))
+        } catch (_: SecurityException) {}
+        return JSONObject().put("hr", hr).put("hrv", hrv)
+    }
+
     /** 피운 기록 앞뒤 30분 심박 (2026-12-23 · 대표님 요청) — 기록 시각마다 5분 칸 13개(-30 … +30분)의 평균 bpm, 값이 없는 칸은 null.
      *  웹 화면이 고른 시각(최근 7일 · 최대 20개)만 읽습니다. 출처 앱(핏빗 · 삼성 헬스 · 가민 …)은 가리지 않고, 헬스 커넥트가 가진 심박을 그대로 씁니다.
      *  돌려주는 모양: {"<기록 시각 ms>": [13개], …} — 숫자만, 판정 없음 */

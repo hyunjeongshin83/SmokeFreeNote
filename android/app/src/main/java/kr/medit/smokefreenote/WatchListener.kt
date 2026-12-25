@@ -18,6 +18,7 @@ import java.nio.ByteOrder
  * 앱 화면이 열려 있으면 바로 넘기고(live), 닫혀 있으면 이 폰의 앱 저장소 파일(files/watch-accel.bin)에
  * 최근 약 1시간 반 치만 모아 두었다가 화면이 열릴 때 넘깁니다. 서버로 보내지 않습니다.
  * 넘기는 곳은 화면의 window.onWatchSamples([{t, ax, ay, az}, …]) — 금연노트·금주노트 둘 다 같은 이름입니다.
+ * (2026-12-25 부터 새 시계 앱은 가속도를 보내지 않고, 시계 안에서 감지해 사람이 고른 답만 /smokefree/answer 로 보냅니다. 옛 시계 앱을 위해 받기는 남겨 둡니다.)
  */
 class WatchListener : WearableListenerService() {
     companion object {
@@ -25,6 +26,37 @@ class WatchListener : WearableListenerService() {
         private const val FILE = "watch-accel.bin"
         private const val MAX_BYTES = 3_000_000L   // 약 15만 개 ≈ 25번/초로 1시간 반
         @Volatile var live: ((ByteArray) -> Unit)? = null
+
+        /* 시계가 고른 답 (2026-12-25 · 시계 안 감지) — 경로 /smokefree/answer, 글자 {"v":1,"items":[{id,t,what,at}]}.
+           what 은 soju·beer·soda·sugar·no 중 하나. 이 폰의 앱 저장소 파일(files/watch-answers.json)에 id 로 합쳐 최근 300개만 두고,
+           화면이 열리면 window.onWatchAnswers([...]) 로 넘깁니다. 화면(금주노트)도 id 로 중복을 거릅니다. 서버로 보내지 않습니다. */
+        const val ANSWER_PATH = "/smokefree/answer"
+        private const val ANSWERS = "watch-answers.json"
+        private val WHAT = setOf("soju", "beer", "soda", "sugar", "no")
+        @Volatile var liveAnswers: ((String) -> Unit)? = null
+
+        /** 받은 글자를 합쳐 저장하고, 이번에 온 것(깨끗하게 거른 것)을 JSON 배열 글자로 돌려줍니다 */
+        @Synchronized fun saveAnswers(c: Context, bytes: ByteArray): String? {
+            val inc = try { JSONObject(String(bytes, Charsets.UTF_8)).optJSONArray("items") } catch (_: Exception) { null } ?: return null
+            val got = JSONArray()
+            for (i in 0 until minOf(inc.length(), 300)) {
+                val o = inc.optJSONObject(i) ?: continue
+                val t = o.optLong("t"); val what = o.optString("what"); val at = o.optLong("at")
+                if (t <= 0L || what !in WHAT) continue
+                got.put(JSONObject().put("id", "w$t").put("t", t).put("what", what).put("at", if (at > 0) at else t))
+            }
+            if (got.length() == 0) return null
+            val byId = LinkedHashMap<String, JSONObject>()
+            val all = answers(c)
+            for (i in 0 until all.length()) all.optJSONObject(i)?.let { byId[it.optString("id")] = it }
+            for (i in 0 until got.length()) got.getJSONObject(i).let { byId[it.optString("id")] = it }
+            val keep = JSONArray(); byId.values.toList().takeLast(300).forEach { keep.put(it) }
+            try { File(c.filesDir, ANSWERS).writeText(keep.toString()) } catch (_: Exception) {}
+            return got.toString()
+        }
+
+        @Synchronized fun answers(c: Context): JSONArray =
+            try { JSONArray(File(c.filesDir, ANSWERS).readText()) } catch (_: Exception) { JSONArray() }
 
         /** 묶음 하나 → [{t,ax,ay,az}] JSON 글자. 모양이 맞지 않으면 null */
         fun toJson(bytes: ByteArray): String? {
@@ -68,6 +100,7 @@ class WatchListener : WearableListenerService() {
     }
 
     override fun onMessageReceived(e: MessageEvent) {
+        if (e.path == ANSWER_PATH) { val items = saveAnswers(this, e.data) ?: return; liveAnswers?.invoke(items); return }
         if (e.path != PATH) return
         val cb = live
         if (cb != null) cb(e.data) else keep(this, e.data)

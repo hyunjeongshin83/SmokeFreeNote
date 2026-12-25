@@ -18,16 +18,13 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import com.google.android.gms.wearable.Wearable
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
- * 손목 가속도(중력 포함, m/s²)를 약 25번/초로 모아 10초마다 휴대폰으로 보냅니다.
- * 보내는 곳: Wearable MessageClient, 경로 /smokefree/accel — 휴대폰 앱의 WatchListener 가 받습니다.
- * 묶음 모양(little-endian): int 개수 n, 그 뒤 n 번 [long t(epoch ms), float ax, float ay, float az].
- * 휴대폰이 멀어 못 보낸 묶음은 버립니다(시계에 쌓지 않음). 위치·심박·소리는 모으지 않습니다.
+ * 손목 가속도(중력 포함, m/s²)를 약 25번/초로 받아 시계 안의 Gesture.kt(마시기 값)에 바로 넣습니다 (2026-12-25 · 대표님 「시계로 옮겨요」).
+ * 컵을 입에 가져가는 듯한 동작이 이어지면 Ask.kt 가 진동과 함께 「드셨나요?」를 묻고, 고른 답만 휴대폰으로 보냅니다(/smokefree/answer).
+ * 가속도 원자료는 휴대폰으로 보내지 않습니다(예전 /smokefree/accel 보내기는 뺐습니다). 인터넷·휴대폰이 없어도 감지와 묻기는 됩니다.
+ * 위치·소리는 모으지 않습니다.
  * 화면이 꺼져도 모으도록 깨우는(wake-up) 가속도계를 씁니다. 그런 센서가 없는 시계에서만 일반 가속도계 + 부분 깨움 잠금으로 대신합니다 (Codex #137).
  * 묶음(buf·ts)은 센서 스레드(handler)에서만 만지고, 마지막 보내기도 그 스레드에서 합니다 (Codex #137).
  * 시험판(디버그 빌드)에서만: 마지막 2분 가속도를 앱 전용 파일 files/test_last.csv 에 덮어 씁니다. 시계 밖으로 나가지 않고,
@@ -36,7 +33,6 @@ import java.nio.ByteOrder
  */
 class SenseService : Service(), SensorEventListener {
     companion object {
-        const val PATH = "/smokefree/accel"
         private const val PREF = "sense"; private const val KEY_ON = "on"
         private const val CH = "sense"; private const val NOTE = 1
         private const val STEP_MS = 40L        // 25번/초
@@ -57,6 +53,7 @@ class SenseService : Service(), SensorEventListener {
     private var lastT = 0L
     private var lastFlush = 0L
     private var lock: PowerManager.WakeLock? = null   // 깨우는 가속도계가 없을 때만
+    private val gesture = Gesture(Gesture.Opt.DRINK)   // 시계 안 감지 (센서 스레드에서만)
     private val ring = ArrayDeque<String>()            // 시험 파일용 마지막 2분 (센서 스레드에서만)
     private val hrRing = ArrayDeque<String>()          // 시험판 · 허용했을 때만 · 심박 마지막 2분 (센서 스레드에서만)
     private val testOn by lazy { (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
@@ -73,9 +70,9 @@ class SenseService : Service(), SensorEventListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!isOn(this)) { stopSelf(); return START_NOT_STICKY }
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "손 움직임 보내기", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH, "손 움직임 보기", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CH).setContentTitle("손 움직임 보내는 중").setSmallIcon(android.R.drawable.ic_menu_compass)
+        val n = Notification.Builder(this, CH).setContentTitle("손 움직임을 보는 중").setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH) else startForeground(NOTE, n)
         sm.unregisterListener(this)
@@ -90,6 +87,7 @@ class SenseService : Service(), SensorEventListener {
         if (testOn && checkSelfPermission(android.Manifest.permission.BODY_SENSORS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             sm.getDefaultSensor(Sensor.TYPE_HEART_RATE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, handler) }
         }
+        Ask.sync(this)   // 전에 못 보낸 답이 있으면 보냅니다
         return START_STICKY
     }
 
@@ -100,6 +98,7 @@ class SenseService : Service(), SensorEventListener {
         lastT = t
         if (buf.size >= MAX) flush()
         ts += t; buf += floatArrayOf(e.values[0], e.values[1], e.values[2])
+        gesture.push(t, e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble())?.let { c -> Ask.show(this, c.t.toLong()) }
         val now = SystemClock.elapsedRealtime()
         if (lastFlush == 0L) lastFlush = now
         if (now - lastFlush >= FLUSH_MS) flush()
@@ -112,14 +111,9 @@ class SenseService : Service(), SensorEventListener {
         lastFlush = SystemClock.elapsedRealtime()
         if (buf.isEmpty()) return
         val n = buf.size
-        val bb = ByteBuffer.allocate(4 + n * 20).order(ByteOrder.LITTLE_ENDIAN).putInt(n)
-        for (i in 0 until n) { bb.putLong(ts[i]); bb.putFloat(buf[i][0]); bb.putFloat(buf[i][1]); bb.putFloat(buf[i][2]) }
         if (testOn) writeTest(n)
         buf.clear(); ts.clear()
-        val bytes = bb.array()
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PATH, bytes) }
-        }
+        if (Ask.unsentCount(this) > 0) Ask.sync(this)   // 휴대폰과 다시 이어졌으면 못 보낸 답을 보냅니다 (10초마다 한 번 확인)
     }
 
     /* 시험판 · 허용했을 때만 · 센서 스레드에서만. 손목에서 떨어진 값(0 이하 · 접촉 없음)은 버립니다 */
