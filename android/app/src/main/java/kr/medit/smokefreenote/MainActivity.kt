@@ -50,6 +50,8 @@ import java.io.File
  *   iqosAvailable() · iqosConnect() · iqosPoll() · iqosDisconnect()  아이코스 일루마 퍼프 수 읽기 (IqosBle.kt · 2026-12-21).
  *                      WebView 에 Web Bluetooth 가 없어 셸이 대신 붙습니다. 결과는 window.__iqosNative(사건, 값) 으로 돌려줍니다.
  *                      블루투스 권한은 사람이 「아이코스에서 퍼프 수 읽기」를 누를 때 처음 묻습니다.
+ *   (시계) 픽셀 워치 시계 앱(wear/)이 보낸 손목 가속도를 window.onWatchSamples([{t, ax, ay, az}]) 로 넘깁니다 (WatchListener.kt · 2026-12-25).
+ *                      화면이 닫혀 있던 동안 받은 것은 화면이 다시 열릴 때 한꺼번에 넘깁니다. 손 움직임을 보고 묻는 일은 화면이 합니다.
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
  */
 class MainActivity : ComponentActivity() {
@@ -192,6 +194,9 @@ class MainActivity : ComponentActivity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     loader.shouldInterceptRequest(request.url)
 
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { pageReady = false }
+                override fun onPageFinished(view: WebView, url: String?) { pageReady = true; flushWatch() }
+
                 /* window.Native 는 건강 데이터를 돌려주므로 이 WebView 안에서는 우리 화면만 엽니다.
                    도움 탭의 바깥 링크(보건소 안내 · tel:)는 폰의 브라우저·전화 앱으로 넘깁니다. */
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -213,6 +218,27 @@ class MainActivity : ComponentActivity() {
             loadUrl("https://$APP_HOST/assets/index.html")
         }
         setContentView(web)
+    }
+
+    /* 시계 묶음을 화면으로 — 열려 있는 쪽(금연노트·금주노트)의 window.onWatchSamples 가 받습니다 */
+    private fun watchToWeb(bytes: ByteArray) {
+        val json = WatchListener.toJson(bytes) ?: return
+        runOnUiThread { if (this::web.isInitialized) web.evaluateJavascript("window.onWatchSamples && window.onWatchSamples($json)", null) }
+    }
+
+    /* 화면이 다 열린 뒤에만 넘깁니다 — 열리는 중(처음·금주노트로 옮길 때)에 온 묶음은 파일에 두었다가 onPageFinished 에서 넘김 */
+    @Volatile private var pageReady = false
+    private fun flushWatch() { if (pageReady) WatchListener.drain(this).forEach { watchToWeb(it) } }
+
+    override fun onResume() {
+        super.onResume()
+        WatchListener.live = { b -> if (pageReady) watchToWeb(b) else WatchListener.keep(this, b) }
+        flushWatch()
+    }
+
+    override fun onPause() {
+        WatchListener.live = null
+        super.onPause()
     }
 
     override fun onDestroy() {

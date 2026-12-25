@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "SmokeFreeNote"
-include ':app'
+include ':app', ':wear'

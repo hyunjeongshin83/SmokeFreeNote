@@ -99,6 +99,15 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
+      # 픽셀 워치 시계 앱 (wear/) — 휴대폰 앱과 같은 키로 서명돼야 서로 메시지가 오갑니다
+      - name: 시계 APK 받아 두기
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smokefreenote-wear-debug-${{ github.run_number }}
+          path: android/wear/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
       - name: 실패 기록 보관
         if: failure()
         uses: actions/upload-artifact@v4
@@ -168,3 +177,22 @@ jobs:
             | while read -r id; do gh api -X DELETE "repos/$REPO/releases/assets/$id"; done
           gh api -X PATCH "repos/$REPO/releases/assets/$new_id" -f name=smokefreenote-debug.apk >/dev/null
           gh release edit apk-latest --repo "$REPO" --title "$title" --notes "$notes" --prerelease --target "$SHA"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: smokefreenote-wear-debug-${{ github.run_number }}
+          path: wear
+
+      # 시계 앱도 같은 릴리스에 smokefreenote-wear-debug.apk 로 (휴대폰 앱을 먼저 올린 뒤)
+      - name: 시계 APK 도 apk-latest 에
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          newer=$(gh api "repos/$REPO/actions/workflows/android-build.yml/runs?branch=main&per_page=20" \
+            --jq "[.workflow_runs[] | select(.run_number > $RUN) | select(.event != \"pull_request\") | select(.conclusion != \"failure\" and .conclusion != \"cancelled\")] | length")
+          if [ "$newer" -gt 0 ]; then echo "더 새 빌드가 있어 #${RUN} 시계 APK 는 올리지 않습니다"; exit 0; fi
+          cp "$(ls wear/*.apk | head -n1)" smokefreenote-wear-debug.apk
+          gh release upload apk-latest smokefreenote-wear-debug.apk --repo "$REPO" --clobber
