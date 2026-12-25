@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import com.google.android.gms.wearable.Wearable
 import java.nio.ByteBuffer
@@ -26,6 +27,8 @@ import java.nio.ByteOrder
  * 보내는 곳: Wearable MessageClient, 경로 /smokefree/accel — 휴대폰 앱의 WatchListener 가 받습니다.
  * 묶음 모양(little-endian): int 개수 n, 그 뒤 n 번 [long t(epoch ms), float ax, float ay, float az].
  * 휴대폰이 멀어 못 보낸 묶음은 버립니다(시계에 쌓지 않음). 위치·심박·소리는 모으지 않습니다.
+ * 화면이 꺼져도 모으도록 깨우는(wake-up) 가속도계를 씁니다. 그런 센서가 없는 시계에서만 일반 가속도계 + 부분 깨움 잠금으로 대신합니다 (Codex #137).
+ * 묶음(buf·ts)은 센서 스레드(handler)에서만 만지고, 마지막 보내기도 그 스레드에서 합니다 (Codex #137).
  */
 class SenseService : Service(), SensorEventListener {
     companion object {
@@ -44,6 +47,8 @@ class SenseService : Service(), SensorEventListener {
     private lateinit var handler: Handler
     private val buf = ArrayList<FloatArray>(MAX); private val ts = ArrayList<Long>(MAX)
     private var lastT = 0L
+    private var lastFlush = 0L
+    private var lock: PowerManager.WakeLock? = null   // 깨우는 가속도계가 없을 때만
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,12 +68,14 @@ class SenseService : Service(), SensorEventListener {
             .setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH) else startForeground(NOTE, n)
         sm.unregisterListener(this)
-        val acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val wake = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
+        val acc = wake ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (acc == null) { stopSelf(); return START_NOT_STICKY }
-        // 하드웨어가 10초씩 모아 깨우게 해서 배터리를 아낍니다
+        if (wake == null && lock == null) {   // 깨우는 센서가 없으면 화면이 꺼져도 CPU 가 받도록 잡아 둡니다 (켜 둔 동안만)
+            lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "smokefree:sense").apply { setReferenceCounted(false); acquire() }
+        }
+        // 깨우는 센서는 하드웨어가 10초씩 모아 깨워 보내 배터리를 아낍니다. 보내기는 받은 시각을 보고 onSensorChanged 에서 합니다
         sm.registerListener(this, acc, (STEP_MS * 1000).toInt(), (FLUSH_MS * 1000).toInt(), handler)
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed(object : Runnable { override fun run() { flush(); handler.postDelayed(this, FLUSH_MS) } }, FLUSH_MS)
         return START_STICKY
     }
 
@@ -78,11 +85,16 @@ class SenseService : Service(), SensorEventListener {
         lastT = t
         if (buf.size >= MAX) flush()
         ts += t; buf += floatArrayOf(e.values[0], e.values[1], e.values[2])
+        val now = SystemClock.elapsedRealtime()
+        if (lastFlush == 0L) lastFlush = now
+        if (now - lastFlush >= FLUSH_MS) flush()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    /* 센서 스레드(handler)에서만 부릅니다 */
     private fun flush() {
+        lastFlush = SystemClock.elapsedRealtime()
         if (buf.isEmpty()) return
         val n = buf.size
         val bb = ByteBuffer.allocate(4 + n * 20).order(ByteOrder.LITTLE_ENDIAN).putInt(n)
@@ -96,9 +108,9 @@ class SenseService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         sm.unregisterListener(this)
-        handler.removeCallbacksAndMessages(null)
-        flush()
-        thread.quitSafely()
+        handler.post { flush() }   // 이미 줄 선 센서 일을 마친 뒤, 같은 스레드에서 마지막 묶음을 보냅니다
+        thread.quitSafely()        // 줄 선 일을 다 하고 끝납니다
+        lock?.let { if (it.isHeld) it.release() }; lock = null
         super.onDestroy()
     }
 }
