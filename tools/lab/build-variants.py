@@ -14,11 +14,18 @@ def async_fonts(s):
     s = s.replace('<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap" rel="stylesheet">',
                   '<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media=\'all\'">')
     return re.sub(r'<link rel="stylesheet" href="(https://cdn\.jsdelivr\.net/[^"]*pretendard\.css)">', r'<link rel="stylesheet" href="\1" media="print" onload="this.media=\'all\'">', s)
+def preshow(key):
+    def f(s):
+        i = s.index('<section class="view" id="v-start">'); j = s.index('<script src="', i)
+        tag = ('<script>try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 = JSON.parse(localStorage.getItem("' + key + '")); }catch(e){}'
+               ' if(!(s0 && s0.start)){ var e0 = document.getElementById("v-start"); if(e0) e0.classList.add("on"); } } }catch(e){}</script>\n')
+        return s[:j] + tag + s[j:]
+    return f
 V = []
-for app, repo, f, old, mid, main in [('sf', '.', 'SmokeFree_app.html', 'de38563', 'cd484e3', 'origin/main'),
-                                     ('na', 'na', 'NonAlcohol_app.html', '8ccf1dd', '09747f3', 'origin/main')]:
-    for i, ref in [('0-old', old), ('1-csp', mid), ('2-main', main)]:
+for app, repo, f, key, main in [('sf', '.', 'SmokeFree_app.html', 'smokefree.v1', 'origin/main'),
+                                     ('na', 'na', 'NonAlcohol_app.html', 'nonalcohol.v1', 'origin/main')]:
+    for i, ref in [('2-main', main)]:
         export(repo, ref, f'{OUT}/{app}{i}'); V.append({'id': f'{app}{i}', 'path': f'/{app}{i}/{f}'})
-    for i, fn in [('3-noCSP', no_csp), ('4-ghFont', gh_font), ('5-asyncFont', async_fonts)]:
+    for i, fn in [('5-asyncFont', async_fonts), ('6-preshow', preshow(key)), ('7-async+preshow', lambda s, k=key: preshow(k)(async_fonts(s)))]:
         d = f'{OUT}/{app}{i}'; export(repo, main, d); edit(d, f, fn); V.append({'id': f'{app}{i}', 'path': f'/{app}{i}/{f}'})
 print(json.dumps(V))
