@@ -1,0 +1,179 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# wear — 픽셀 워치(금연·금주노트 시계 앱)를 휴대폰 Termux 에서 다시 잇고, 1분 손 움직임 시험을 하는 한 단어 명령.
+# 한 번만 설치 (Termux 에 한 줄):
+#   curl -fsSLo "$PREFIX/bin/wear" https://raw.githubusercontent.com/hyunjeongshin83/SmokeFreeNote/main/tools/wear.sh && chmod +x "$PREFIX/bin/wear" && wear
+# 그 뒤로는:
+#   wear        와이파이가 바뀌어도 시계에 다시 잇기 (이미 이어져 있으면 바로 끝)
+#   wear test   이어진 시계에서 1분 손 움직임 시험 (시계 앱에서 「켜기」 먼저)
+#   wear install  시계 앱을 최신 시험판으로 다시 깔고 열기
+# 시험한 기기: 휴대폰 갤럭시 Z 플립4 + 픽셀 워치 5 (2026-12-25, 사용자 실제 실행). 휴대폰 핫스팟으로 이은 경우는 아직 시험하지 못했습니다.
+# 블루투스만으로는 안 됩니다: Wear OS 3 부터 블루투스 디버깅이 없습니다. 휴대폰과 시계가 같은 와이파이(또는 휴대폰 핫스팟)에 있어야 합니다.
+# 기억하는 것: 마지막으로 이은 시계 IP 하나 ($HOME/.wear_last). 페어링 코드·계정·위치·기기 번호는 적어 두지 않습니다.
+# 시험 자료는 이 휴대폰 안($HOME/wear_test.csv · 맥박은 wear_test_hr.csv)에만 남고 어디로도 보내지 않습니다. 결과는 측정값과 동작 횟수뿐이고 판정하지 않습니다.
+set -u
+PKG="kr.medit.smokefreenote"
+LAST="$HOME/.wear_last"
+OUT="$HOME/wear_test.csv"
+HR_OUT="$HOME/wear_test_hr.csv"
+DET_URL="https://raw.githubusercontent.com/hyunjeongshin83/NonAlcoholNote/main/wristgesture.js"
+SECS="${WEAR_TEST_SECS:-60}"
+{ exec 3< "${WEAR_TTY:-/dev/tty}"; } 2>/dev/null || exec 3<&0
+say(){ printf '%s\n' "$*"; }
+stop(){ say ""; say "멈췄어요: $1"; say "다음에 할 일: $2"; exit 1; }
+ask(){ local v; printf '%s' "$1" >&2; IFS= read -r v <&3 || v=""; printf '%s' "$v" | tr -d ' \r'; }
+is_ip(){ printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; }
+is_addr(){ printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}$'; }
+
+# 주소 묻기: 빈칸·틀린 모양이면 다시 묻습니다 (다섯 번까지). 지난 IP 가 있으면 포트만 넣어도 됩니다
+ask_addr(){   # $1 화면 이름, $2 기본 IP
+  local v i
+  for i in 1 2 3 4 5; do
+    if [ -n "$2" ]; then v=$(ask "      $1 화면의 「IP 주소 및 포트」 (IP 가 $2 그대로면 포트 숫자만) → ")
+    else v=$(ask "      $1 화면의 「IP 주소 및 포트」 (예: 192.168.0.23:41235) → "); fi
+    case "$v" in *:*) ;; [0-9]*) [ -n "$2" ] && v="$2:$v" ;; esac
+    if is_addr "$v"; then printf '%s' "$v"; return 0; fi
+    say "      모양이 달라요. 숫자.숫자.숫자.숫자:포트 모양이거나, 포트 숫자만 넣어 주세요." >&2
+  done
+  return 1
+}
+dev_ok(){ [ "$(adb -s "$1" get-state 2>/dev/null)" = device ]; }
+hint(){
+  case "$1" in
+    *refused*) say "포트가 바뀌었을 수 있어요. 시계 무선 디버깅 첫 화면의 지금 숫자로 다시 해 주세요." ;;
+    *"No route"*|*unreachable*|*timed*|*timeout*) say "휴대폰과 시계가 같은 와이파이가 아니거나, 이 와이파이가 기기끼리 연결을 막아요. 휴대폰 핫스팟을 켜고 시계를 거기에 이은 뒤 다시 해 보세요." ;;
+    *) say "시계 무선 디버깅을 껐다 켜고, 같은 와이파이인지 확인한 뒤 다시 해 주세요." ;;
+  esac
+}
+
+# 잇기: 이미 이어졌으면 그 주소를 돌려줍니다
+connect(){
+  command -v adb >/dev/null 2>&1 || { say "[잇기] adb 도구를 설치해요 (한 번만)…"; pkg install -y android-tools >/dev/null 2>&1 || stop "adb 도구를 설치하지 못했어요." "pkg update 를 한 번 한 뒤 다시 해 주세요."; }
+  local ip="" A out P K
+  [ -f "$LAST" ] && ip=$(head -1 "$LAST" | tr -d ' \r') && is_ip "$ip" || ip=""
+  # 지난 시계 IP 로 이미 이어진 것이 있으면 그대로
+  if [ -n "$ip" ]; then
+    A=$(adb devices 2>/dev/null | awk -v p="$ip:" 'NR>1 && index($1,p)==1 && $2=="device"{print $1; exit}')
+    if [ -n "$A" ] && dev_ok "$A"; then CONN="$A"; say "[잇기] 이미 이어져 있어요."; return 0; fi
+    # 지난 시계 IP 의 끊긴 연결만 정리 (다른 기기는 건드리지 않음)
+    adb devices 2>/dev/null | awk -v p="$ip:" 'NR>1 && index($1,p)==1 && $2!="device"{print $1}' | while read -r x; do adb disconnect "$x" >/dev/null 2>&1; done
+  fi
+  # 자동 찾기 (하나만 보일 때만 씁니다)
+  export ADB_MDNS_OPENSCREEN=1
+  adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1; sleep 3
+  A=$(adb mdns services 2>/dev/null | grep _adb-tls-connect | grep -Eo '[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}' | sort -u)
+  [ "$(printf '%s\n' "$A" | grep -c .)" = 1 ] || A=""
+  if [ -n "$A" ] && [ -n "$ip" ] && [ "${A%:*}" = "$ip" ]; then say "[잇기] 시계를 찾았어요."
+  elif [ -n "$A" ]; then   # 지난 시계 IP 가 아니면(새 와이파이 · 다른 기기일 수 있음) 사람에게 확인받습니다 (Codex #143)
+    say "[잇기] 같은 와이파이에서 무선 디버깅 기기를 찾았어요: $A"
+    y=$(ask "      시계 무선 디버깅 첫 화면의 「IP 주소 및 포트」와 같으면 엔터, 다르면 시계 숫자를 넣어 주세요 → ")
+    if [ -n "$y" ]; then
+      case "$y" in *:*) ;; [0-9]*) y="${A%:*}:$y" ;; esac
+      is_addr "$y" || y=$(ask_addr "무선 디버깅 첫" "${A%:*}") || stop "주소를 받지 못했어요." "시계 무선 디버깅 첫 화면 맨 위의 숫자를 넣어 주세요."
+      A="$y"
+    fi
+  else
+    say "[잇기] 시계에서 설정 > 개발자 옵션 > 무선 디버깅을 열어 주세요. 「새 기기와 페어링」은 아직 누르지 마세요."
+    A=$(ask_addr "무선 디버깅 첫" "$ip") || stop "주소를 받지 못했어요." "시계 무선 디버깅 첫 화면 맨 위의 숫자를 넣어 주세요."
+  fi
+  out=$(adb connect "$A" 2>&1)
+  for i in 1 2; do   # 포트가 틀렸으면(거절) 끝내지 않고 두 번까지 다시 묻습니다
+    dev_ok "$A" && break
+    case "$out" in *refused*) ;; *) break ;; esac
+    adb disconnect "$A" >/dev/null 2>&1
+    say "      이 주소는 시계가 받지 않아요. 「새 기기와 페어링」 화면이 아니라 무선 디버깅 첫 화면 맨 위 숫자인지 봐 주세요." >&2
+    A=$(ask_addr "무선 디버깅 첫" "${A%:*}") || break
+    out=$(adb connect "$A" 2>&1)
+  done
+  if ! dev_ok "$A"; then
+    adb disconnect "$A" >/dev/null 2>&1
+    case "$out" in *refused*|*"No route"*|*unreachable*|*timed*|*timeout*) say "      연결 실패: $out"; hint "$out"; exit 1 ;; esac
+    say "[잇기] 이 휴대폰과 페어링이 필요해요. 시계에서 「새 기기와 페어링」을 누르세요 (그 화면은 켜 둔 채로)."
+    P=$(ask_addr "「새 기기와 페어링」" "${A%:*}") || stop "페어링 주소를 받지 못했어요." "「새 기기와 페어링」 화면의 숫자를 넣어 주세요."
+    for i in 1 2 3; do K=$(ask "      그 화면의 「Wi-Fi 페어링 코드」 6자리 → "); printf '%s' "$K" | grep -Eq '^[0-9]{6}$' && break; say "      6자리 숫자를 넣어 주세요." >&2; K=""; done
+    [ -n "$K" ] || stop "페어링 코드를 받지 못했어요." "시계 화면의 6자리를 넣어 주세요."
+    out=$(adb pair "$P" "$K" 2>&1); printf '%s' "$out" | grep -qi "success" || { say "      페어링 실패: $out"; say "코드가 틀렸거나 시간이 지났어요. 페어링 화면을 다시 열고 새 코드로 해 주세요."; exit 1; }
+    say "      페어링됐어요. 페어링 화면을 닫고 첫 화면으로 돌아가 주세요."
+    out=$(adb connect "$A" 2>&1)
+    dev_ok "$A" || { say "      연결 실패: $out"; hint "$out"; exit 1; }
+  fi
+  printf '%s\n' "${A%:*}" > "$LAST"
+  CONN="$A"; say "[잇기] 연결됐어요."
+  case "${A%:*}" in 192.168.43.*|192.168.49.*|10.*) ;; *) say "      공용 와이파이라면 다 쓴 뒤 시계에서 무선 디버깅을 꺼 주세요." ;; esac
+}
+
+run_test(){
+  local D="$CONN"
+  adb -s "$D" shell dumpsys activity services "$PKG" 2>/dev/null | grep -q SenseService \
+    || stop "시계 앱이 손 움직임을 모으고 있지 않아요." "시계에서 금연·금주노트 앱을 열고 「켜기」를 누른 뒤 wear test 를 다시 해 주세요."
+  adb -s "$D" shell run-as "$PKG" id >/dev/null 2>&1 \
+    || stop "시계 앱 파일을 읽을 수 없어요." "시계 앱을 최신 시험판으로 다시 깔아 주세요 (설치 줄 한 번)."
+  say "[시험] 시계 앱이 모으는 중이에요. 시계를 찬 손으로 아래 순서대로 해 주세요."
+  T0=$(date +%s)
+  cue(){ say "      $(( $(date +%s) - T0 ))초: $1"; }
+  if [ "$SECS" -ge 60 ]; then
+    cue "가만히 앉아 손을 무릎에 두세요 (15초)"; sleep 15
+    for i in 1 2 3 4; do cue "컵을 입에 가져가 2초 대고 내리기 ($i/4, 10초에 한 번)"; sleep 10; done
+    cue "일어나서 걸어 보세요 (10초)"; sleep 10
+    cue "끝. 시계가 마지막 묶음을 보낼 때까지 12초 기다려요"; sleep 12
+    T1=$(( T0 + 65 ))
+  else sleep "$SECS"; T1=$(date +%s); fi
+  # 시계는 10초 묶음으로 보내 마지막 몇 초가 늦게 올 수 있어요 — 끝 시각까지 들어올 때까지 30초 안에서 기다림 (Codex #143)
+  for i in $(seq 1 10); do
+    adb -s "$D" shell run-as "$PKG" cat files/test_last.csv > "$OUT" 2>/dev/null
+    last=$(tail -1 "$OUT" 2>/dev/null | cut -d, -f1); case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    [ "$last" -ge $(( T1 * 1000 )) ] && break
+    [ "$i" = 1 ] && say "      시계가 마지막 묶음을 보내는 중이에요…"
+    sleep 3
+  done
+  [ "${last:-0}" -ge $(( T1 * 1000 )) ] || say "      마지막 몇 초는 아직 오지 않아 빼고 계산했어요."
+  N=$(awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) 'NR>1 && $1>=a && $1<=b' "$OUT" | wc -l)
+  [ "$N" -gt 0 ] || stop "이 1분 동안의 자료가 시계 파일에 없어요." "시계 앱에서 「켜기」를 껐다 켜고, 화면을 켠 채로 다시 해 주세요."
+  say "[결과] 이 휴대폰 안에서 계산했어요."
+  say "구간      표본  초당   흔들림  팔 든 각도(평균·최대)"
+  awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) '
+    NR>1 && $1>=a && $1<=b {
+      k=int(($1-a)/10000); n[k]++; m=sqrt($2*$2+$3*$3+$4*$4); s[k]+=m; q[k]+=m*m
+      e=atan2(($2<0?-$2:$2), sqrt($3*$3+$4*$4))*57.2958; es[k]+=e; if(e>em[k]) em[k]=e; if(k>K) K=k }
+    END { L=(b-a)/1000; for(k=0;k<=K;k++) if(n[k]) { e2=k*10+10; if(e2>L) e2=L; w=e2-k*10; if(w<=0) w=10; mu=s[k]/n[k]; v=q[k]/n[k]-mu*mu; if(v<0)v=0; printf "%3d~%3d초  %4d  %4.1f   %5.2f   %3.0f° · %3.0f°\n", k*10, e2, n[k], n[k]/w, sqrt(v), es[k]/n[k], em[k] } }' "$OUT"   # 마지막 구간은 실제 길이로 나눔 (Codex #143)
+  # 맥박 (시험판 · 시계에서 신체 센서를 허용했을 때만 생김) — 숫자만 보입니다
+  adb -s "$D" shell run-as "$PKG" cat files/test_hr.csv > "$HR_OUT" 2>/dev/null
+  if awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) 'NR>1 && $1>=a && $1<=b {f=1} END{exit !f}' "$HR_OUT" 2>/dev/null; then
+    say "구간      맥박(평균 · 가장 낮음~높음, 번/분)"
+    awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) '
+      NR>1 && $1>=a && $1<=b { k=int(($1-a)/10000); n[k]++; s[k]+=$2; if(!(k in lo)||$2<lo[k]) lo[k]=$2; if($2>hi[k]) hi[k]=$2; if(k>K) K=k }
+      END { L=(b-a)/1000; for(k=0;k<=K;k++) if(n[k]) { e2=k*10+10; if(e2>L) e2=L; printf "%3d~%3d초  %3.0f · %d~%d\n", k*10, e2, s[k]/n[k], lo[k], hi[k] } }' "$HR_OUT"
+  else say "맥박: 이번에는 값이 없어요 (시계에서 「신체 센서」를 허용하지 않았거나, 시계가 손목에 꼭 닿지 않았어요)."; fi
+  command -v node >/dev/null 2>&1 || { say "      감지 코드를 돌릴 node 를 설치해요 (한 번만)…"; pkg install -y nodejs >/dev/null 2>&1; }
+  if command -v node >/dev/null 2>&1 && curl -fsSL -o "$HOME/.wear_detector.js" "$DET_URL"; then
+    node -e '
+      const W = require(process.argv[1]); const fs = require("fs");
+      const a = +process.argv[3], b = +process.argv[4];
+      const s = fs.readFileSync(process.argv[2], "utf8").trim().split("\n").slice(1).map(l => l.split(",").map(Number))
+        .filter(r => r[0] >= a && r[0] <= b).map(r => ({ t: r[0], ax: r[1], ay: r[2], az: r[3] }));
+      const r = W.run(s, { minCount: 2, gapMax: 300, cooldown: 1800 });   // 금주노트 watchsense.js 와 같은 값
+      const g = r.gestures.map(x => Math.round((x.t - a) / 1000) + "초");
+      console.log("입에 가져가는 동작으로 잡힌 횟수: " + r.count + (g.length ? " (" + g.join(", ") + ")" : ""));
+      console.log("「드셨나요?」를 물었을 횟수: " + r.candidates.length);
+    ' "$HOME/.wear_detector.js" "$OUT" $(( T0 * 1000 )) $(( T1 * 1000 ))
+  else say "      감지 코드를 돌리지 못했어요. 위 표만 붙여 주셔도 돼요."; fi
+  say ""
+  say "컵 동작은 15·25·35·45초쯤 4번 했어요. 위 결과를 그대로 복사해 붙여 주세요. 자료 파일은 이 휴대폰 안에만 있어요."
+}
+
+install_app(){
+  local f="$HOME/smokefreenote-wear.apk" out
+  say "[설치] 시계 앱 최신 시험판을 받아요…"
+  curl -fsSL -o "$f" "https://github.com/hyunjeongshin83/SmokeFreeNote/releases/download/apk-latest/smokefreenote-wear-debug.apk" || stop "시계 앱 파일을 받지 못했어요." "휴대폰 인터넷이 되는지 확인하고 다시 해 주세요."
+  out=$(adb -s "$CONN" install -r "$f" 2>&1)
+  printf '%s' "$out" | grep -q Success || { say "      설치 실패: $(printf '%s' "$out" | tail -1)"; stop "시계 앱을 깔지 못했어요." "시계 저장 공간을 확인하거나, 시계에서 「금연·금주노트 시계」를 지운 뒤 wear install 을 다시 해 주세요."; }
+  adb -s "$CONN" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  say "[설치] 시계 앱을 깔고 열었어요. 시계에서 「켜기」를 누르면 wear test 를 할 수 있어요."
+}
+
+CONN=""
+case "${1:-}" in
+  ""|connect) connect ;;
+  test) connect; run_test ;;
+  install) connect; install_app ;;
+  *) say "쓰는 법: wear (다시 잇기) · wear install (시계 앱 깔기) · wear test (1분 시험)"; exit 2 ;;
+esac

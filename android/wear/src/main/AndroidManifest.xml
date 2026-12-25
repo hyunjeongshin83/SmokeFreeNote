@@ -3,12 +3,14 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <!-- 가속도는 권한이 필요 없습니다. 화면이 꺼져도 모으려면 앞쪽 서비스(건강 종류)가 필요하고, 그 종류는 활동 인식 권한을 요구합니다.
-         위치·심박·마이크는 쓰지 않습니다. 모은 값은 휴대폰 앱으로만 갑니다(서버 없음). -->
+         위치·마이크는 쓰지 않습니다. 모은 가속도는 휴대폰 앱으로만 갑니다(서버 없음).
+         심박(BODY_SENSORS)은 시험판에서 사람이 허용했을 때만 시계 안 시험 파일에 남기고, 휴대폰으로 보내지 않습니다. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
 
     <application
         android:allowBackup="false"
