@@ -1,6 +1,7 @@
 package kr.medit.smokefreenote
 
 import android.content.Context
+import android.util.AtomicFile
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
@@ -53,12 +54,15 @@ class WatchListener : WearableListenerService() {
             for (i in 0 until all.length()) all.optJSONObject(i)?.let { byId[it.optString("id")] = it }
             for (i in 0 until got.length()) got.getJSONObject(i).let { byId[it.optString("id")] = it }
             val keep = JSONArray(); byId.values.toList().takeLast(300).forEach { keep.put(it) }
-            try { File(c.filesDir, ANSWERS).writeText(keep.toString()) } catch (_: Exception) { return null }   // 못 썼으면 받았다고 하지 않음 → 시계가 다시 보냄
+            // 새 파일에 다 쓴 뒤에만 바꿔 끼움(AtomicFile) — 쓰다 멈춰도 이전 답 파일이 남음. 못 썼으면 받았다고 하지 않음 → 시계가 다시 보냄
+            val af = AtomicFile(File(c.filesDir, ANSWERS)); var fo: FileOutputStream? = null
+            try { fo = af.startWrite(); fo.write(keep.toString().toByteArray(Charsets.UTF_8)); af.finishWrite(fo) }
+            catch (_: Exception) { if (fo != null) af.failWrite(fo); return null }
             return got.toString()
         }
 
         @Synchronized fun answers(c: Context): JSONArray =
-            try { JSONArray(File(c.filesDir, ANSWERS).readText()) } catch (_: Exception) { JSONArray() }
+            try { JSONArray(String(AtomicFile(File(c.filesDir, ANSWERS)).readFully(), Charsets.UTF_8)) } catch (_: Exception) { JSONArray() }
 
         /** 묶음 하나 → [{t,ax,ay,az}] JSON 글자. 모양이 맞지 않으면 null */
         fun toJson(bytes: ByteArray): String? {
