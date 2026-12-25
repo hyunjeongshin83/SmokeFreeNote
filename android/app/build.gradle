@@ -38,4 +38,6 @@ dependencies {
     /* Health Connect — 걸음·심박·수면 읽기. 판본은 MediNote 가 Actions 에서 받아진 것을 확인한 것과 같습니다. */
     implementation 'androidx.health.connect:connect-client:1.1.0-alpha07'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    /* 픽셀 워치 시계 앱(wear/)이 보내는 손목 가속도 받기 — WatchListener.kt (2026-12-25) */
+    implementation 'com.google.android.gms:play-services-wearable:18.2.0'
 }

@@ -1,0 +1,30 @@
+/* 금연노트 시계 앱 (Wear OS · 픽셀 워치) — 손목 가속도를 모아 휴대폰 앱으로 보냅니다 (2026-12-25 · 대표님 「시계 앱 만들기」).
+   휴대폰 앱과 applicationId·서명이 같아야 Wearable 메시지가 오갑니다. 판정은 휴대폰 화면(wristgesture.js)이 하고, 묻기만 합니다. */
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'kr.medit.smokefreenote.wear'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "kr.medit.smokefreenote"
+        minSdk 30
+        targetSdk 34
+        versionCode 1
+        versionName "0.1"
+    }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+}

@@ -67,6 +67,14 @@
                 android:resource="@xml/photo_paths" />
         </provider>
 
+        <!-- 픽셀 워치 시계 앱(wear/)이 보내는 손목 가속도를 받습니다. 이 폰의 앱 저장소에만 두고 화면으로 넘깁니다 (WatchListener.kt) -->
+        <service android:name=".WatchListener" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/smokefree" />
+            </intent-filter>
+        </service>
+
         <!-- Android 14 이상은 같은 화면을 이 별칭으로 찾습니다 -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"
