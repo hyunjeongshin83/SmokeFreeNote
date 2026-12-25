@@ -50,6 +50,8 @@ import java.io.File
  *   iqosAvailable() · iqosConnect() · iqosPoll() · iqosDisconnect()  아이코스 일루마 퍼프 수 읽기 (IqosBle.kt · 2026-12-21).
  *                      WebView 에 Web Bluetooth 가 없어 셸이 대신 붙습니다. 결과는 window.__iqosNative(사건, 값) 으로 돌려줍니다.
  *                      블루투스 권한은 사람이 「아이코스에서 퍼프 수 읽기」를 누를 때 처음 묻습니다.
+ *   alcoholHealthState() · requestAlcoholHealth() · writeAlcohol(json)  금주노트 「마셨어요」를 Health Connect 음주 칸에 남김 (AlcoholHealth.kt · 2026-12-25).
+ *                      사람이 금주노트에서 켤 때만 권한을 묻고, 결과는 window.onNativeAlcohol(json) 으로 돌려줍니다. 그 칸이 없는 휴대폰은 "unsupported".
  *   (시계) 픽셀 워치 시계 앱(wear/)이 보낸 손목 가속도를 window.onWatchSamples([{t, ax, ay, az}]) 로 넘깁니다 (WatchListener.kt · 2026-12-25).
  *                      화면이 닫혀 있던 동안 받은 것은 화면이 다시 열릴 때 한꺼번에 넘깁니다. 손 움직임을 보고 묻는 일은 화면이 합니다.
  * 값은 이 폰의 localStorage 에만 둡니다. 서버로 보내지 않습니다 (docs/DESIGN.md 3절). 폰의 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5).
@@ -173,6 +175,15 @@ class MainActivity : ComponentActivity() {
         else callback("""{"error":"denied"}""")
     }
 
+    /* Health Connect 음주 쓰기 권한 — Android 14 이상은 건강 권한도 보통 권한 요청으로 Health Connect 화면이 뜹니다 */
+    private val askAlcohol = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        alcoholCb(if (res[AlcoholHealth.PERM] == true) """{"perm":"granted"}""" else """{"perm":"denied"}""")
+    }
+
+    private fun alcoholCb(json: String) {
+        runOnUiThread { if (this::web.isInitialized) web.evaluateJavascript("window.onNativeAlcohol && window.onNativeAlcohol($json)", null) }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -215,7 +226,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             addJavascriptInterface(Bridge(), "Native")
-            loadUrl("https://$APP_HOST/assets/index.html")
+            // 「금주노트」 아이콘(NonAlcoholLauncher)으로 열었으면 금주노트 화면부터 — 화면 원본은 tools/build-packaged-app.py 가 assets/na/ 에 넣습니다
+            val start = if (intent?.component?.className?.endsWith(".NonAlcoholLauncher") == true) "assets/na/NonAlcohol_app.html" else "assets/index.html"
+            loadUrl("https://$APP_HOST/$start")
         }
         setContentView(web)
     }
@@ -271,6 +284,20 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun clearPhotoCache() { this@MainActivity.clearPhotoCache() }
         @JavascriptInterface fun shareFiles(json: String) { runOnUiThread { this@MainActivity.shareFiles(json) } }
         @JavascriptInterface fun clearShareCache() { this@MainActivity.clearShareCache() }
+        @JavascriptInterface fun alcoholHealthState(): String = AlcoholHealth.state(this@MainActivity)
+        @JavascriptInterface fun requestAlcoholHealth() {
+            runOnUiThread {
+                when (AlcoholHealth.state(this@MainActivity)) {
+                    "granted" -> alcoholCb("""{"perm":"granted"}""")
+                    "ask" -> askAlcohol.launch(arrayOf(AlcoholHealth.PERM))
+                    else -> alcoholCb("""{"perm":"unsupported"}""")
+                }
+            }
+        }
+        @JavascriptInterface fun writeAlcohol(json: String) {
+            if (Build.VERSION.SDK_INT >= 34 && AlcoholHealth.state(this@MainActivity) == "granted") AlcoholHealth.write(this@MainActivity, json) { alcoholCb(it) }
+            else alcoholCb("""{"error":"no-permission"}""")
+        }
         @JavascriptInterface fun iqosAvailable(): Boolean = iqos.available()
         @JavascriptInterface fun iqosConnect() {
             runOnUiThread {

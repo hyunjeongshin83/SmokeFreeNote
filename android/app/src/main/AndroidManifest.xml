@@ -14,7 +14,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
-    <!-- Health Connect — 읽기만. 서버로 보내지 않습니다 (docs/DESIGN.md 3절·6절). allowBackup=true 라 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5) -->
+    <!-- Health Connect — 읽기 (아래 음주 쓰기 하나만 예외). 서버로 보내지 않습니다 (docs/DESIGN.md 3절·6절). allowBackup=true 라 자동 백업에는 실려 갈 수 있습니다 (VaccineNote-Park#180 VN-180-5) -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" />
+    <!-- 쓰기는 하나뿐: 금주노트에서 켠 사람의 「마셨어요」 기록을 Health Connect 음주 칸에 (AlcoholHealth.kt · 2026-12-25). 그 칸이 없는 휴대폰에서는 묻지도 쓰지도 않습니다 -->
+    <uses-permission android:name="android.permission.health.WRITE_ALCOHOL_CONSUMPTION" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -74,6 +76,21 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/smokefree" />
             </intent-filter>
         </service>
+
+        <!-- 휴대폰 화면의 「금주노트」 아이콘 — 같은 앱을 금주노트 화면(assets/na/)으로 바로 엽니다 (대표님 2026-12-25).
+             시계가 보낸 손 움직임도 이 아이콘으로 열면 금주노트가 먼저 받습니다. 헬스 커넥트에는 앱 이름(금연노트)으로 보입니다 -->
+        <activity-alias
+            android:name=".NonAlcoholLauncher"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/na_name"
+            android:icon="@mipmap/ic_na"
+            android:roundIcon="@mipmap/ic_na_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Android 14 이상은 같은 화면을 이 별칭으로 찾습니다 -->
         <activity-alias
