@@ -13,6 +13,8 @@ APK="$HOME/smokefreenote-wear.apk"
 say(){ printf '%s\n' "$*"; }
 stop(){ say ""; say "멈췄어요: $1"; say "다음에 할 일: $2"; exit 1; }
 ask(){ local v; printf '%s' "$1" >&2; IFS= read -r v <&3 || v=""; printf '%s' "$v" | tr -d ' \r'; }
+# 꼭 있어야 하는 칸: 빈칸(붙여넣기 뒤 엔터가 한 번 더 들어간 경우)이면 세 번까지 다시 묻습니다
+askv(){ local v i; for i in 1 2 3; do v=$(ask "$1"); [ -n "$v" ] && { printf '%s' "$v"; return; }; done; }
 is_addr(){ printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}$'; }
 hint(){   # adb 가 낸 말을 보고 다음에 할 일 하나
   case "$1" in
@@ -56,7 +58,7 @@ if [ -n "$C" ]; then
   [ -n "$y" ] && C="$y"
 else
   say "[3/5] 시계의 「무선 디버깅」 첫 화면에 보이는 「IP 주소 및 포트」를 넣어 주세요."
-  C=$(ask "      예: 192.168.0.23:41235 → ")
+  C=$(askv "      예: 192.168.0.23:41235 → ")
 fi
 is_addr "$C" || stop "주소 모양이 달라요 ($C)." "숫자.숫자.숫자.숫자:포트 모양으로, 시계 무선 디버깅 첫 화면의 숫자를 넣어 주세요."
 out=$(adb connect "$C" 2>&1)
@@ -70,9 +72,9 @@ if [ "$state" != "device" ]; then
     say "      페어링 주소를 찾았어요: $P"
     y=$(ask "      「새 기기와 페어링」 화면의 「IP 주소 및 포트」와 같으면 엔터, 다르면 그 숫자를 넣어 주세요 → ")
     [ -n "$y" ] && P="$y"
-  else P=$(ask "      그 화면의 「IP 주소 및 포트」 → "); fi
+  else P=$(askv "      그 화면의 「IP 주소 및 포트」 → "); fi
   is_addr "$P" || stop "주소 모양이 달라요 ($P)." "「새 기기와 페어링」 화면의 주소를 넣어 주세요 (첫 화면 주소와 포트가 달라요)."
-  K=$(ask "      그 화면의 「Wi-Fi 페어링 코드」 6자리 → ")
+  K=$(askv "      그 화면의 「Wi-Fi 페어링 코드」 6자리 → ")
   printf '%s' "$K" | grep -Eq '^[0-9]{6}$' || stop "코드는 숫자 6자리예요." "「새 기기와 페어링」 화면의 코드를 다시 넣어 주세요."
   pout=$(adb pair "$P" "$K" 2>&1)
   case "$pout" in *Successfully*) say "      페어링됐어요." ;; *) say "      페어링 실패: $pout"; hint "$pout"; exit 1 ;; esac
