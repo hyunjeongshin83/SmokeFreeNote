@@ -8,7 +8,7 @@ APK_URL="https://github.com/hyunjeongshin83/SmokeFreeNote/releases/download/apk-
 PKG="kr.medit.smokefreenote"
 APK="$HOME/smokefreenote-wear.apk"
 # 입력은 화면(/dev/tty)에서 받습니다 — curl … | bash 로 돌려도 숫자를 물을 수 있게. 시험할 때는 WEAR_TTY 로 파일을 줍니다
-exec 3< "${WEAR_TTY:-/dev/tty}" 2>/dev/null || exec 3<&0
+{ exec 3< "${WEAR_TTY:-/dev/tty}"; } 2>/dev/null || exec 3<&0   # 오류 숨김은 여는 순간에만 (물음은 stderr 로 나가야 보입니다 · Codex #139)
 
 say(){ printf '%s\n' "$*"; }
 stop(){ say ""; say "멈췄어요: $1"; say "다음에 할 일: $2"; exit 1; }
