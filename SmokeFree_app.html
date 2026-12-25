@@ -31,7 +31,7 @@ try{ if(/[?&]clsdebug\b/.test(location.search)){ var __c = {sum:0, rows:[]}, __t
   /* APP-STYLE 이름 (금연앱 --brand · --danger-bg) — 값은 이전과 같음 */
   --brand:#0E6B48;--brand-soft:#E4F3EB;--danger-bg:#FDEDE9;}
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:'Pretendard','Inter',-apple-system,sans-serif;color:var(--d2);letter-spacing:-.01em;
+body{font-family:'Pretendard','Inter',-apple-system,sans-serif;color:var(--d2);letter-spacing:-.01em;line-height:1.2;
   background:var(--g7);display:flex;justify-content:center;min-height:100vh;}
 .wrap{width:100%;max-width:430px;min-height:100vh;
   background:linear-gradient(180deg,var(--g0) 0%,#FAFDFB 30%,var(--g0) 100%);
@@ -56,7 +56,7 @@ body{font-family:'Pretendard','Inter',-apple-system,sans-serif;color:var(--d2);l
 .eyebrow{display:flex;align-items:center;gap:8px;margin:0 4px 12px;}
 .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--g4);box-shadow:0 0 0 4px rgba(14,107,72,.14);}
 .eyebrow span{font-size:0.875rem;font-weight:800;color:var(--g6);letter-spacing:.4px;}
-.eyebrow .cute{font-family:'Gaegu',cursive;font-weight:700;font-size:1rem;color:var(--g5);margin-left:auto;}
+.eyebrow .cute{font-family:'Gaegu',cursive;font-weight:700;font-size:1rem;line-height:1.2;color:var(--g5);margin-left:auto;}
 .eyebrow .pony{width:32px;height:32px;flex:none;margin:-6px 0 -4px -2px;}   /* 머리글 오른쪽 위 작은 말 그림 — 있는 색 토큰만 (대표님 요청 2026-11-11) */
 .entry{background:linear-gradient(135deg,var(--g4),var(--g7));color:#fff;border-radius:28px;text-align:center;padding:28px 20px 24px;margin-bottom:13px;box-shadow:0 12px 36px rgba(8,74,49,.18);}
 .entry .logo{width:64px;height:64px;border-radius:20px;background:#fff;color:var(--brand);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;}
@@ -69,9 +69,9 @@ body{font-family:'Pretendard','Inter',-apple-system,sans-serif;color:var(--d2);l
 .entry:before{width:170px;height:170px;top:-62px;right:-48px;opacity:.14;}
 .entry:after{width:120px;height:120px;bottom:-46px;left:-36px;opacity:.10;}
 .card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:20px 18px 18px;box-shadow:0 12px 36px rgba(8,74,49,.08);margin-bottom:13px;}
-.title{font-family:'Gaegu','Pretendard',cursive;font-size:1.6875rem;font-weight:700;color:var(--ink);}
+.title{font-family:'Gaegu','Pretendard',cursive;font-size:1.6875rem;font-weight:700;line-height:1.2;color:var(--ink);}
 .sub{font-size:0.9375rem;color:var(--d3);margin-top:4px;line-height:1.5;}
-.sect{font-family:'Gaegu',cursive;font-size:1.1875rem;font-weight:700;color:var(--g6);margin:4px 2px 9px;}
+.sect{font-family:'Gaegu',cursive;font-size:1.1875rem;font-weight:700;line-height:1.2;color:var(--g6);margin:4px 2px 9px;}
 label{display:block;font-size:0.9375rem;font-weight:800;color:var(--d3);margin-bottom:5px;}
 input,textarea,select{width:100%;font-family:inherit;font-size:1rem;padding:12px 13px;border-radius:15px;border:1.5px solid var(--line);background:#fff;color:var(--ink);}
 input:focus,textarea:focus,select:focus{border-color:var(--g4);box-shadow:0 0 0 3px rgba(14,107,72,.15);}
@@ -84,6 +84,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--g4);box-shadow:0 0 0 
 :focus:not(:focus-visible){outline:none;}
 [data-surface="brand"]{--focus-color:var(--focus-on-brand);}
 [data-focus="inset"] :focus-visible,[data-focus="inset"]:focus-visible{outline-offset:calc(var(--focus-width) * -1);}
+/* 글꼴(Pretendard·Gaegu)이 늦게 들어와도 줄 높이가 그대로이게 줄 높이를 숫자로 정함(전에는 normal — 글꼴마다 달라 화면이 밀렸음, CLS) · 스크롤 막대가 생겨도 가운데 내용이 옆으로 밀리지 않게 */
+html{scrollbar-gutter:stable;}
 html{scroll-padding-top:calc(var(--header-h) + 8px);scroll-padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px) + 8px);}
 .fld{margin-bottom:11px;}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
