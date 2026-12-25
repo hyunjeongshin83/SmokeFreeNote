@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import com.google.android.gms.wearable.Wearable
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -29,6 +30,8 @@ import java.nio.ByteOrder
  * 휴대폰이 멀어 못 보낸 묶음은 버립니다(시계에 쌓지 않음). 위치·심박·소리는 모으지 않습니다.
  * 화면이 꺼져도 모으도록 깨우는(wake-up) 가속도계를 씁니다. 그런 센서가 없는 시계에서만 일반 가속도계 + 부분 깨움 잠금으로 대신합니다 (Codex #137).
  * 묶음(buf·ts)은 센서 스레드(handler)에서만 만지고, 마지막 보내기도 그 스레드에서 합니다 (Codex #137).
+ * 시험판(디버그 빌드)에서만: 마지막 2분 가속도를 앱 전용 파일 files/test_last.csv 에 덮어 씁니다. 시계 밖으로 나가지 않고,
+ *   휴대폰 Termux 에서 adb run-as 로만 읽습니다 (tools/termux-wear-test.sh). 정식판(디버그 아님)에서는 쓰지 않습니다.
  */
 class SenseService : Service(), SensorEventListener {
     companion object {
@@ -38,6 +41,8 @@ class SenseService : Service(), SensorEventListener {
         private const val STEP_MS = 40L        // 25번/초
         private const val FLUSH_MS = 10_000L   // 10초 묶음
         private const val MAX = 600            // 한 묶음 최대 (메시지 한도 100KB 보다 훨씬 작게)
+        private const val TEST_MAX = 3000      // 시험 파일: 25번/초 × 2분
+        const val TEST_FILE = "test_last.csv"
         fun isOn(c: Context) = c.getSharedPreferences(PREF, MODE_PRIVATE).getBoolean(KEY_ON, false)
         fun setOn(c: Context, on: Boolean) { c.getSharedPreferences(PREF, MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply() }
     }
@@ -49,6 +54,8 @@ class SenseService : Service(), SensorEventListener {
     private var lastT = 0L
     private var lastFlush = 0L
     private var lock: PowerManager.WakeLock? = null   // 깨우는 가속도계가 없을 때만
+    private val ring = ArrayDeque<String>()            // 시험 파일용 마지막 2분 (센서 스레드에서만)
+    private val testOn by lazy { (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -99,11 +106,23 @@ class SenseService : Service(), SensorEventListener {
         val n = buf.size
         val bb = ByteBuffer.allocate(4 + n * 20).order(ByteOrder.LITTLE_ENDIAN).putInt(n)
         for (i in 0 until n) { bb.putLong(ts[i]); bb.putFloat(buf[i][0]); bb.putFloat(buf[i][1]); bb.putFloat(buf[i][2]) }
+        if (testOn) writeTest(n)
         buf.clear(); ts.clear()
         val bytes = bb.array()
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PATH, bytes) }
         }
+    }
+
+    /* 시험판에서만 · 센서 스레드에서만 부릅니다. 실패해도 보내기는 그대로 합니다 */
+    private fun writeTest(n: Int) {
+        try {
+            for (i in 0 until n) ring.addLast("${ts[i]},${"%.3f".format(java.util.Locale.ROOT, buf[i][0])},${"%.3f".format(java.util.Locale.ROOT, buf[i][1])},${"%.3f".format(java.util.Locale.ROOT, buf[i][2])}")
+            while (ring.size > TEST_MAX) ring.removeFirst()
+            val tmp = File(filesDir, "$TEST_FILE.tmp")
+            tmp.writeText("t,ax,ay,az\n" + ring.joinToString("\n") + "\n")
+            tmp.renameTo(File(filesDir, TEST_FILE))
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() {

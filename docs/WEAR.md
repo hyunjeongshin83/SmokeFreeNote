@@ -40,7 +40,23 @@ curl -fsSLo w.sh https://raw.githubusercontent.com/hyunjeongshin83/SmokeFreeNote
 `tools/termux-wear-install.sh` 가 adb 도구 설치 → 시계 APK 받기 → 연결(이미 페어링했으면 건너뜀) → 페어링 → 설치 → 시계 앱 열기를 차례로 하고, 시계 화면의 숫자만 묻습니다.
 실패하면 까닭(코드 틀림 · 포트 바뀜 · 같은 와이파이 아님/기기끼리 연결 막힘 · 서명 다른 옛 앱)과 다음에 할 일 하나를 말합니다.
 블루투스만으로는 안 됩니다: Wear OS 3 부터 블루투스 디버깅을 지원하지 않습니다(developer.android.com · Debug a Wear OS app). 와이파이가 기기끼리 연결을 막으면 휴대폰 핫스팟에 시계를 붙이세요.
-시험: 가짜 adb 로 이미 페어링 · 처음 페어링 · 코드 틀림 · 코드 자릿수 · 주소 모양 · 연결 거부 · 서명 다름 · `curl | bash` 입력을 돌려 봤습니다. 실제 Termux · 시계에서는 아직 돌려 보지 못했습니다.
+시험: 가짜 adb 로 이미 페어링 · 처음 페어링 · 코드 틀림 · 코드 자릿수 · 주소 모양 · 연결 거부 · 서명 다름 · `curl | bash` 입력을 돌려 봤습니다.
+2026-12-25 사용자가 갤럭시 Z 플립4 + 픽셀 워치 5 에서 실제로 돌려 페어링 · 설치 · 앱 열기까지 됐습니다 (연결은 첫 화면 주소로).
+
+## 한 단어 명령 `wear` (다시 잇기 · 시계 앱 깔기 · 1분 시험)
+
+한 번만 설치하면 그 뒤로는 `wear` 한 단어로 다시 잇습니다. 와이파이가 바뀌면 시계 무선 디버깅 포트가 바뀌는데, 지난 시계 IP 를 기억해 두고 포트만 넣어도 되게 했습니다.
+
+```
+if [ -e "$PREFIX/bin/wear" ] && ! grep -q "금연·금주노트" "$PREFIX/bin/wear"; then echo "이미 다른 wear 명령이 있어요"; else curl -fsSLo "$PREFIX/bin/wear" https://raw.githubusercontent.com/hyunjeongshin83/SmokeFreeNote/main/tools/wear.sh && chmod +x "$PREFIX/bin/wear" && wear; fi
+```
+
+- `wear`: 이미 이어졌으면 바로 끝 → 지난 시계 IP 의 끊긴 연결만 정리(다른 기기는 그대로) → 자동 찾기(하나만 보일 때) → 못 찾으면 첫 화면 주소를 묻기(포트만 넣어도 됨 · 빈칸·틀린 모양·거절이면 다시 묻기) → 페어링이 필요할 때만 페어링 화면 주소와 6자리 코드.
+- `wear install`: 잇고 시계 앱 최신 시험판을 깔고 열기.
+- `wear test`: 잇고, 시계 앱이 모으는 중인지 본 뒤 1분 동작을 안내(가만히 15초 → 컵을 입에 4번, 10초 간격 → 걷기 10초) → 시계 앱 전용 파일 `files/test_last.csv`(시험판만, 마지막 2분 가속도)를 `adb run-as` 로 읽어 10초마다 표본 수·흔들림·팔 든 각도를 보이고, 금주노트 `wristgesture.js`(마시기 값)로 잡힌 동작 횟수와 물었을 횟수를 보입니다. 판정은 하지 않습니다. 자료는 휴대폰 `$HOME/wear_test.csv` 에만 남습니다.
+- 심박은 시계 앱이 모으지 않아 이 시험에 없습니다.
+- `watch` 는 Termux 의 다른 명령(procps)과 이름이 겹쳐 `wear` 로 했습니다. 이미 다른 `wear` 가 있으면 덮어쓰지 않습니다.
+- 휴대폰 핫스팟에 시계를 붙인 경우는 아직 시험하지 못했습니다. 공용 와이파이에서는 다 쓴 뒤 시계 무선 디버깅을 꺼 주세요.
 
 ## 한계
 
