@@ -46,11 +46,11 @@ jobs:
       # main 을 그대로 받으면 금주노트 쪽 병합 순서에 따라 이 빌드가 깨집니다
       # (2026-12-21 PR #132: intake.js 가 금주노트 #46 으로 3분 늦게 들어와 복사 단계 실패).
       # 금주노트를 병합할 때마다 아래 ref 를 그 병합 커밋으로 올리는 PR 을 냅니다 (대표님 2026-12-22).
-      # 지금 판: NonAlcoholNote #52 병합 (0ef544d) — 맥박 그래프·시계 답 · #53 첫 화면 단추 포함
+      # 지금 판: NonAlcoholNote #56 병합 (6575d2d) — 맥박 그래프·시계 답 · 첫 화면 단추 · 큰 글씨 줄바꿈 · 보안 정책 · 줄 높이 고정
       - uses: actions/checkout@v5
         with:
           repository: hyunjeongshin83/NonAlcoholNote
-          ref: 0ef544d54c43a4b88fb2be96ed894d8d96b5990f
+          ref: 6575d2df746625be54bc583d62f6055659149e06
           path: na
           persist-credentials: false
 
