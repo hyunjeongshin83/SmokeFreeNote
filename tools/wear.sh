@@ -109,7 +109,15 @@ run_test(){
     cue "끝. 시계가 마지막 묶음을 보낼 때까지 12초 기다려요"; sleep 12
     T1=$(( T0 + 65 ))
   else sleep "$SECS"; T1=$(date +%s); fi
-  adb -s "$D" shell run-as "$PKG" cat files/test_last.csv > "$OUT" 2>/dev/null
+  # 시계는 10초 묶음으로 보내 마지막 몇 초가 늦게 올 수 있어요 — 끝 시각까지 들어올 때까지 30초 안에서 기다림 (Codex #143)
+  for i in $(seq 1 10); do
+    adb -s "$D" shell run-as "$PKG" cat files/test_last.csv > "$OUT" 2>/dev/null
+    last=$(tail -1 "$OUT" 2>/dev/null | cut -d, -f1); case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    [ "$last" -ge $(( T1 * 1000 )) ] && break
+    [ "$i" = 1 ] && say "      시계가 마지막 묶음을 보내는 중이에요…"
+    sleep 3
+  done
+  [ "${last:-0}" -ge $(( T1 * 1000 )) ] || say "      마지막 몇 초는 아직 오지 않아 빼고 계산했어요."
   N=$(awk -F, -v a=$(( T0 * 1000 )) -v b=$(( T1 * 1000 )) 'NR>1 && $1>=a && $1<=b' "$OUT" | wc -l)
   [ "$N" -gt 0 ] || stop "이 1분 동안의 자료가 시계 파일에 없어요." "시계 앱에서 「켜기」를 껐다 켜고, 화면을 켠 채로 다시 해 주세요."
   say "[결과] 이 휴대폰 안에서 계산했어요."
