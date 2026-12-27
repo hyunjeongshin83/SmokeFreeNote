@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         val left = Ask.unsentCount(this)
         status.text = (if (on) "손 움직임을 보는 중이에요" else "꺼져 있어요") + (if (left > 0) "\n휴대폰으로 보낼 답 ${left}개" else "")
         toggle.text = if (on) "끄기" else "켜기"
-        askBtn.text = if (Ask.isOn(this)) "「드셨나요?」 묻기 끄기" else "「드셨나요?」 묻기 켜기"
+        askBtn.text = if (Ask.isOn(this)) "묻기 끄기" else "묻기 켜기"
     }
 
     private fun flip() {

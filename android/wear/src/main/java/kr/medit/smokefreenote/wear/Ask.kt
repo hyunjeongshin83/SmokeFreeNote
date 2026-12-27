@@ -15,9 +15,9 @@ import org.json.JSONObject
 
 /**
  * 시계에서 바로 묻기 (2026-12-25 · 대표님 「시계로 옮겨요」).
- * Gesture.kt 가 컵을 입에 가져가는 듯한 동작을 보면, 진동과 함께 「드셨나요?」 알림을 띄우고 고르게 합니다:
- *   소주 · 맥주 · 탄산 · 단 것 · 아니에요 · 1시간 묻지 않기
- * 판정이 아닙니다 — 사람이 고른 것만 남깁니다. 흡연 물음은 없습니다(이 시계 앱은 마시기만 묻습니다).
+ * Gesture.kt 가 손을 입에 가져가는 듯한 동작을 보면, 진동과 함께 「드셨나요? 피우셨나요?」 알림을 띄우고 고르게 합니다:
+ *   담배 · 소주 · 맥주 · 탄산 · 단 것 · 아니에요 · 1시간 묻지 않기
+ * 판정이 아닙니다 — 사람이 고른 것만 남깁니다. 「담배」(smoke)는 금연노트가, 나머지는 금주노트가 받습니다 (2026-12-27 대표님 「금연기록 추가」).
  * 남기는 것: 답 하나마다 {id, t(동작 시각 ms), what, at(답한 시각 ms)} — 시계 안 설정 파일에 최근 200개만.
  *   휴대폰과 이어지면 /smokefree/answer 로 보내고, 보낸 것에 표시합니다. 휴대폰은 id 로 중복을 거릅니다.
  *   가속도 원자료는 보내지 않습니다. 끄면(시계 앱 「끄기」) 보내지 못한 답도 지웁니다.
@@ -30,7 +30,7 @@ object Ask {
     private const val MAX = 200
     const val EXTRA_ID = "id"; const val EXTRA_T = "t"; const val EXTRA_WHAT = "what"
     /** 고를 것 — (보내는 값, 시계에 보이는 글) */
-    val CHOICES = listOf("soju" to "소주", "beer" to "맥주", "soda" to "탄산", "sugar" to "단 것", "no" to "아니에요", "snooze" to "1시간 묻지 않기")
+    val CHOICES = listOf("smoke" to "담배", "soju" to "소주", "beer" to "맥주", "soda" to "탄산", "sugar" to "단 것", "no" to "아니에요", "snooze" to "1시간 묻지 않기")
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun isOn(c: Context) = prefs(c).getBoolean(K_ON, true)
@@ -43,12 +43,12 @@ object Ask {
     fun show(c: Context, t: Long) {
         if (!canAsk(c)) return
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "드셨나요? 묻기", NotificationManager.IMPORTANCE_HIGH).apply {
+        nm.createNotificationChannel(NotificationChannel(CH, "드셨나요? 피우셨나요? 묻기", NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(true); vibrationPattern = longArrayOf(0, 250, 150, 250)
         })
         val b = Notification.Builder(c, CH)
             .setSmallIcon(android.R.drawable.ic_menu_help)
-            .setContentTitle("드셨나요?")
+            .setContentTitle("드셨나요? 피우셨나요?")
             .setContentText("손 움직임을 보고 여쭤봐요. 고른 것만 기록돼요.")
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
