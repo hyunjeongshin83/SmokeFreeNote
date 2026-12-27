@@ -657,7 +657,7 @@ html.big body{zoom:1.18;}
       <ul class="dev" style="margin-top:8px">
         <li><span class="st md">손으로</span><div>궐련형·액상 전자담배 앱의 주간 사용량<small>아이코스 · 릴 · JUUL2 앱은 블루투스로 퍼프 수를 세지만, 다른 앱에 내주는 통로가 없어요. 기록 탭에 옮겨 적으세요.</small></div></li>
         <li><span class="st md">손으로</span><div>날숨 일산화탄소(CO)<small>보건소 금연클리닉의 측정기 값을 기록 탭에 적으세요. 개인용 블루투스 CO 측정기도 제조사 앱에서만 읽혀요.</small></div></li>
-        <li id="w_help"><span class="st md">시험</span><div>스마트워치 손 움직임으로 묻기<small>시계가 담배를 입에 가져가는 듯한 손 움직임을 보내면, 메인에서 「방금 피우셨나요?」 하고 한 번 물어요. 「피웠어요」라고 답한 것만 그 시각으로 기록돼요. 시계 앱은 아직 만드는 중이라, 지금은 가상 시계로 흐름을 시험해 볼 수 있어요. 손 움직임과 답은 이 기기에만 남아요.</small>
+        <li id="w_help"><span class="st md">시험</span><div>스마트워치 손 움직임으로 묻기<small>시계가 담배를 입에 가져가는 듯한 손 움직임을 보내면, 메인에서 「방금 피우셨나요?」 하고 한 번 물어요. 「피웠어요」라고 답한 것만 그 시각으로 기록돼요. 픽셀 워치 앱(안드로이드 앱에서만)이 묻는 「드셨나요? 피우셨나요?」에서 「담배」를 고르면, 메인에 올라와 당김·기분만 더 고르면 기록돼요. 가상 시계로 흐름을 시험해 볼 수도 있어요. 손 움직임과 답은 이 기기에만 남아요.</small>
           <label class="chk" style="margin-top:6px"><input type="checkbox" id="w_on"> 시계가 보내면 물어보기</label>
           <button class="btn ghost" id="w_demo" style="margin-top:6px">가상 시계로 시험해 보기</button>
           <div class="sub" id="w_cnt"></div></div></li>
@@ -2062,11 +2062,14 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
   }
   function wSave(s){ try{ localStorage.setItem(WKEY, JSON.stringify(s)); return true; }catch(e){ return false; } }
   function wHm(t){ var d = new Date(t), h = d.getHours(); return (h < 12 ? "오전 " : "오후 ") + ((h % 12) || 12) + ":" + ("0"+d.getMinutes()).slice(-2); }   /* 시계 물음 시각 — 알림의 hm()("HH:MM"→분)과 이름이 겹치지 않게 (Codex) */
+  /* 오늘이 아니면 날짜도 붙인다 — 시계 답은 7일까지 남아, 다른 날 같은 시각의 물음이 헷갈리지 않게 (#150 Codex) */
+  function wWhen(t){ var d = new Date(t), n = new Date(); return (d.toDateString() === n.toDateString() ? "" : (d.getMonth()+1) + "/" + d.getDate() + " ") + wHm(t); }
   function renderWatch(){
     var card = $("w_card"), s = wLoad(), p = s && st.start ? window.WatchSense.pending(s, Date.now()) : null;
     if(!p){ card.hidden = true; card.dataset.id = ""; return; }
     card.hidden = false; card.dataset.id = p.id;
-    $("w_q").textContent = wHm(p.t) + "쯤 담배를 입에 가져가는 듯한 손 움직임이 있었어요. 피우셨다면 그 시각으로 기록해 둘까요?" + (p.src === "sim" ? " (가상 시계 시험)" : "");
+    $("w_q").textContent = p.src === "ans" ? wWhen(p.t) + "쯤 시계에서 「담배」를 고르셨어요. 그때 얼마나 당겼는지와 기분을 골라 주시면 그 시각으로 기록해요."
+      : wWhen(p.t) + "쯤 담배를 입에 가져가는 듯한 손 움직임이 있었어요. 피우셨다면 그 시각으로 기록해 둘까요?" + (p.src === "sim" ? " (가상 시계 시험)" : "");
   }
   function renderWatchHelp(){
     var s = wLoad(); if(!s){ $("w_help").style.display = "none"; return; }
@@ -2087,7 +2090,7 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     var p = wCurrent(); if(!p) return;
     show("log"); resetForm();   /* 앞서 적다 만 칸이 이 기록에 섞이지 않게 */
     logAt = p.t; logSim = p.src === "sim"; logWid = p.id; $("l_slip").checked = true; slipUi(); $("l_when_f").hidden = true;   /* 시계가 본 시각을 쓰므로 「언제였나요」는 숨김 */
-    $("l_at").textContent = logSim ? "가상 시계 시험이에요. 골라 보고 「기록하기」를 눌러도 기록에는 남지 않아요." : "시계가 본 시각("+wHm(p.t)+")으로 남겨요. 그때 얼마나 당겼는지와 기분을 골라 주세요. 괜찮아요, 이번 시도는 계속돼요."; $("l_at").hidden = false;
+    $("l_at").textContent = logSim ? "가상 시계 시험이에요. 골라 보고 「기록하기」를 눌러도 기록에는 남지 않아요." : "시계가 본 시각("+wWhen(p.t)+")으로 남겨요. 그때 얼마나 당겼는지와 기분을 골라 주세요. 괜찮아요, 이번 시도는 계속돼요."; $("l_at").hidden = false;
   };
   $("w_on").onchange = function(){
     var s = wLoad(), el = this; if(!s) return; s.on = el.checked;
@@ -2114,6 +2117,16 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     renderWatch(); return "ok";
   }
   window.onWatchCandidate = function(c){ return wAdd(c, "watch") === "ok"; };
+  /* 픽셀 워치 앱(Ask.kt)에서 고른 답 — 셸이 window.onWatchAnswers([{id, t, what, at}]) 로 휴대폰에 쌓인 것을 다 넘긴다 (2026-12-27).
+     「담배」(smoke)만 받는다 — 마시기 답은 금주노트 몫. 같은 답이 다시 와도 10분 안 같은 출처는 한 번만(watchsense), 시작일 앞의 답은 받지 않는다
+     (「모든 기록 지우기」 뒤 휴대폰 파일에 남은 옛 답이 되살아나지 않게). 메인 물음 카드로 올려 당김·기분을 고르면 그 시각으로 기록한다. */
+  window.onWatchAnswers = function(arr){
+    var W = window.WatchSense; if(!W || !st.start || !Array.isArray(arr)) return 0;
+    var s = wLoad(), now = Date.now(), n = 0; if(!s) return 0;
+    arr.forEach(function(x){ if(!x || x.what !== "smoke" || !(+x.t >= st.start)) return; var a = W.add(s, {t: +x.t, n: 1, src: "ans"}, now); if(a.item){ s = a.state; n++; } });
+    if(n && wSave(s)) renderWatch(); else if(n) n = 0;
+    return n;
+  };
   window.onWatchSamples = function(arr){
     var G = window.WristGesture, s = wLoad(); if(!G || !s || !s.on || !Array.isArray(arr)) return 0;
     if(!wDet) wDet = G.create();

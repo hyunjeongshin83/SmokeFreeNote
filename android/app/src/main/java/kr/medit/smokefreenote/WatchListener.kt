@@ -30,12 +30,12 @@ class WatchListener : WearableListenerService() {
         @Volatile var live: ((ByteArray) -> Unit)? = null
 
         /* 시계가 고른 답 (2026-12-25 · 시계 안 감지) — 경로 /smokefree/answer, 글자 {"v":1,"items":[{id,t,what,at}]}.
-           what 은 soju·beer·soda·sugar·no 중 하나. 이 폰의 앱 저장소 파일(files/watch-answers.json)에 id 로 합쳐 최근 300개만 두고,
+           what 은 smoke·soju·beer·soda·sugar·no 중 하나 (smoke 는 금연노트 화면이, 나머지는 금주노트 화면이 받음 · 2026-12-27). 이 폰의 앱 저장소 파일(files/watch-answers.json)에 id 로 합쳐 최근 300개만 두고,
            화면이 열리면 window.onWatchAnswers([...]) 로 넘깁니다. 화면(금주노트)도 id 로 중복을 거릅니다. 서버로 보내지 않습니다. */
         const val ANSWER_PATH = "/smokefree/answer"
         const val ACK_PATH = "/smokefree/answer-ack"   // 파일에 쓴 뒤에만 시계에 「받았어요」(id 목록) — 시계는 이것을 받아야 보낸 것으로 칩니다
         private const val ANSWERS = "watch-answers.json"
-        private val WHAT = setOf("soju", "beer", "soda", "sugar", "no")
+        private val WHAT = setOf("smoke", "soju", "beer", "soda", "sugar", "no")
         @Volatile var liveAnswers: ((String) -> Unit)? = null
 
         /** 받은 글자를 합쳐 저장하고, 이번에 온 것(깨끗하게 거른 것)을 JSON 배열 글자로 돌려줍니다 */

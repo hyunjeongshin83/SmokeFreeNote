@@ -84,3 +84,17 @@ test("앱 화면: 시계 물음 함수가 알림의 hm() 같은 기존 함수 �
     assert.equal(n, 1, name + " 은 한 번만 정의");
   }
 });
+
+test("시계에서 고른 「담배」(ans): 물음을 꺼 두어도 받고, 7일까지 묻고, 같은 답이 다시 와도 한 번만", () => {
+  let s = { on: false };
+  const a = S.add(s, { t: T0, n: 1, src: "ans" }, T0 + H);
+  assert.ok(a.item, "꺼져 있어도 받음"); assert.equal(a.item.id, "w" + T0); s = a.state;
+  assert.equal(S.add(s, { t: T0, n: 1, src: "ans" }, T0 + 2 * H).item, null, "다시 와도 한 번만");
+  assert.equal(S.pending(s, T0 + 3 * 24 * H).t, T0, "사흘 뒤에도 물음");
+  assert.equal(S.pending(s, T0 + 8 * 24 * H), null, "7일이 지나면 묻지 않음");
+  assert.equal(S.add({ on: false }, { t: T0, src: "ans" }, T0 + 8 * 24 * H).item, null, "7일 지난 답은 받지 않음");
+  s = S.answer(s, "w" + T0, "yes", T0 + 3 * H);
+  assert.equal(S.pending(s, T0 + 3 * H), null); assert.equal(S.add(s, { t: T0, src: "ans" }, T0 + 4 * H).item, null, "답한 뒤 다시 와도 되살아나지 않음");
+  assert.equal(S.add({ on: false }, { t: T0, src: "watch" }, T0 + H).item, null, "손 움직임 후보는 여전히 켜야 받음");
+  assert.equal(S.clean({ items: [{ t: T0, src: "ans" }] }).items[0].src, "ans");
+});

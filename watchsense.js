@@ -1,7 +1,9 @@
 /* 시계 물음 — 손목 동작 후보(wristgesture.js)를 받아 「방금 피우셨나요?」 하고 묻고, 답을 이 기기에만 남긴다.
  * 판정이 아니다: 시계는 손 움직임만 보고, 기록은 사람이 「예」라고 한 것만 남긴다.
  * 저장 키는 따로 둔다 (기록 키 smokefree.v1 은 건드리지 않는다 · 「모든 기록 지우기」에서 함께 지운다).
- *   {v:1, on:true|false, items:[{id, t(동작 시각 ms), at(받은 시각 ms), n(동작 수), src:"watch"|"sim", ans:null|"yes"|"no", ansAt}]}
+ *   {v:1, on:true|false, items:[{id, t(동작 시각 ms), at(받은 시각 ms), n(동작 수), src:"watch"|"sim"|"ans", ans:null|"yes"|"no", ansAt}]}
+ * src "ans": 시계 앱(Ask.kt)에서 사람이 이미 「담배」를 고른 것 (2026-12-27). 시계에서 답했으므로 휴대폰의 「시계 물음」 켜기와 상관없이 받고,
+ *   휴대폰을 며칠 열지 않아도 사라지지 않게 7일까지 남겨, 메인에서 그때 당김·기분만 더 골라 기록하게 한다.
  * 후보는 시계 앱(안드로이드 셸이 window.onWatchCandidate 로 넘김)이나, 실제 시계 없이 흐름을 보는 「가상 시계」(src:"sim")에서 온다.
  * 가상 시계로 만든 물음은 상담·클리닉 파일과 통계에 넣지 않는다. */
 (function (root, factory) {
@@ -10,7 +12,8 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
   var MAX = 200, NEAR = 10 * 60 * 1000, AGE = 12 * 3600 * 1000;   // 최근 200개 · 10분 안의 후보는 한 번만 · 12시간 지난 물음은 더 묻지 않는다
-  var SRC = { watch: 1, sim: 1 };
+  var SRC = { watch: 1, sim: 1, ans: 1 }, AGE_ANS = 7 * 24 * 3600 * 1000;
+  function ageOf(src) { return src === "ans" ? AGE_ANS : AGE; }
 
   function num(x) { x = +x; return isFinite(x) ? x : null; }
   function cleanItem(x) {
@@ -36,8 +39,8 @@
   function add(state, cand, now) {
     var s = clean(state), c = cleanItem({ t: cand && cand.t, at: now, n: cand && cand.n, src: cand && cand.src });
     if (!c) return { state: s, item: null };
-    if (c.src !== "sim" && !s.on) return { state: s, item: null };
-    if (c.t > now + 60000 || now - c.t > AGE) return { state: s, item: null };   // 미래 시각(시계 시간이 틀림)이나 12시간 지나 묻지 못할 것은 받지 않는다
+    if (c.src === "watch" && !s.on) return { state: s, item: null };   // 시계에서 이미 고른 답(ans)과 가상 시계(sim)는 켜기와 상관없이
+    if (c.t > now + 60000 || now - c.t > ageOf(c.src)) return { state: s, item: null };   // 미래 시각(시계 시간이 틀림)이나 12시간 지나 묻지 못할 것은 받지 않는다
     for (var i = 0; i < s.items.length; i++) { var o = s.items[i]; if (o.src === c.src && Math.abs(o.t - c.t) < NEAR) return { state: s, item: null }; }
     s.items.push(c); s.items = trim(s.items);
     return { state: s, item: c };
@@ -51,7 +54,7 @@
   /* 지금 물을 것 — 답하지 않은 것 가운데 12시간이 안 지난 가장 오래된 것. 물음을 끄면 이미 받은 시계 물음도 묻지 않는다(가상 시계는 시험용이라 그대로) */
   function pending(state, now) {
     var s = clean(state), p = null;
-    s.items.forEach(function (x) { if (!x.ans && (s.on || x.src === "sim") && now - x.t <= AGE && x.t <= now + 60000 && !p) p = x; });
+    s.items.forEach(function (x) { if (!x.ans && (s.on || x.src !== "watch") && now - x.t <= ageOf(x.src) && x.t <= now + 60000 && !p) p = x; });
     return p;
   }
   /* 상담·클리닉용 숫자 — 가상 시계는 빼고 센다. open 은 답하지 않은 채 지난 물음 */
