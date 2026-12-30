@@ -6,6 +6,8 @@
 #   wear        와이파이가 바뀌어도 시계에 다시 잇기 (이미 이어져 있으면 바로 끝)
 #   wear test   이어진 시계에서 1분 손 움직임 시험 (시계 앱에서 「켜기」 먼저)
 #   wear install  시계 앱을 최신 시험판으로 다시 깔고 열기
+#   wear collect  60초마다 시계의 마지막 2분을 읽어 $HOME/wear-data 에 이어 붙이기 (멈출 때 Ctrl+C) — 윈도우 tools/wear-collect.ps1 과 같은 방식
+#   wear summary  모은 기록을 5분 칸으로 정리 (표본·흔들림·팔 든 각도·맥박)
 # 시험한 기기: 휴대폰 갤럭시 Z 플립4 + 픽셀 워치 5 (2026-12-25, 사용자 실제 실행). 휴대폰 핫스팟으로 이은 경우는 아직 시험하지 못했습니다.
 # 블루투스만으로는 안 됩니다: Wear OS 3 부터 블루투스 디버깅이 없습니다. 휴대폰과 시계가 같은 와이파이(또는 휴대폰 핫스팟)에 있어야 합니다.
 # 기억하는 것: 마지막으로 이은 시계 IP 하나 ($HOME/.wear_last). 페어링 코드·계정·위치·기기 번호는 적어 두지 않습니다.
@@ -170,10 +172,118 @@ install_app(){
   say "[설치] 시계 앱을 깔고 열었어요. 시계에서 「켜기」를 누르면 wear test 를 할 수 있어요."
 }
 
+# ── 모으기 (wear collect) ───────────────────────────────────────────────
+# 시계 시험판은 마지막 2분만 남깁니다. 60초마다 읽어, 이미 받은 시각 뒤의 줄만 날짜별 파일에 덧붙입니다.
+# 기록은 이 휴대폰의 $HOME/wear-data 에만 둡니다. 25번/초라 하루 종일 모으면 손 움직임만 70MB 쯤 됩니다.
+DATA="${WEAR_DATA:-$HOME/wear-data}"
+last_t(){   # $1 acc|hr — 기록된 마지막 시각 (덧붙인 뒤 멈췄어도 같은 줄이 두 번 들어가지 않게)
+  local f t newest=1
+  for f in $(ls "$DATA"/"$1"-*.csv 2>/dev/null | sort -r); do
+    # 쓰다 끊겨 줄바꿈 없이 끝난 마지막 줄은 지웁니다 — 시계의 2분 창이 그 줄을 다시 줍니다 (Codex #156)
+    [ "$newest" = 1 ] && [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && sed -i '$d' "$f"
+    newest=0
+    # 머리줄만 있는 새 날짜 파일이면 그 앞 날짜 파일에서 찾습니다 (Codex #156)
+    t=$(tail -5 "$f" | awk -F, '$1 ~ /^[0-9]+$/ {t=$1} END {print (t ? t : 0)}')
+    [ "$t" != 0 ] && { echo "$t"; return; }
+  done
+  echo 0
+}
+day_of(){ date -d "@$(( $1 / 1000 ))" +%F; }
+append_new(){   # $1 받은 파일, $2 acc|hr, $3 머리줄, $4 지난 시각 → 새 마지막 시각을 출력 (쓰기 실패면 1)
+  local src="$1" pre="$2" head="$3" last="$4" new first lastn d1 d2 cut
+  new=$(mktemp) || return 1
+  awk -F, -v l="$last" '$1 ~ /^[0-9]+$/ && $1+0 > l+0' "$src" | sort -t, -k1,1n -u > "$new"
+  if [ ! -s "$new" ]; then rm -f "$new"; echo "$last"; return 0; fi
+  first=$(head -1 "$new" | cut -d, -f1); lastn=$(tail -1 "$new" | cut -d, -f1)
+  d1=$(day_of "$first"); d2=$(day_of "$lastn")
+  if [ "$d1" = "$d2" ]; then
+    [ -f "$DATA/$pre-$d1.csv" ] || printf '%s\n' "$head" > "$DATA/$pre-$d1.csv" || { rm -f "$new"; return 1; }
+    cat "$new" >> "$DATA/$pre-$d1.csv" || { rm -f "$new"; return 1; }
+  else   # 자정을 넘긴 묶음: 앞 날짜부터 씁니다
+    cut=$(( $(date -d "$d2 00:00" +%s) * 1000 ))
+    [ -f "$DATA/$pre-$d1.csv" ] || printf '%s\n' "$head" > "$DATA/$pre-$d1.csv" || { rm -f "$new"; return 1; }
+    awk -F, -v c="$cut" '$1+0 < c+0' "$new" >> "$DATA/$pre-$d1.csv" || { rm -f "$new"; return 1; }
+    [ -f "$DATA/$pre-$d2.csv" ] || printf '%s\n' "$head" > "$DATA/$pre-$d2.csv" || { rm -f "$new"; return 1; }
+    awk -F, -v c="$cut" '$1+0 >= c+0' "$new" >> "$DATA/$pre-$d2.csv" || { rm -f "$new"; return 1; }
+  fi
+  rm -f "$new"
+  if [ "$last" -gt 0 ] && [ $(( first - last )) -gt 5000 ]; then
+    [ -f "$DATA/gaps.csv" ] || printf 'from,to,seconds\n' > "$DATA/gaps.csv"
+    printf '%s,%s,%s\n' "$last" "$first" $(( (first - last) / 1000 )) >> "$DATA/gaps.csv"
+  fi
+  echo "$lastn"
+}
+run_collect(){
+  local D="$CONN" iv="${WEAR_INTERVAL:-60}" n0 n1 la lh tmp tmh got fails=0 total=0 i=0
+  mkdir -p "$DATA" || stop "$DATA 폴더를 만들지 못했어요." "휴대폰 저장 공간을 확인해 주세요."
+  adb -s "$D" shell run-as "$PKG" id >/dev/null 2>&1 \
+    || stop "시계 앱 파일을 읽을 수 없어요 (옛 판이거나 앱이 없음)." "wear install 로 시계 앱 시험판을 먼저 깔아 주세요."
+  adb -s "$D" shell dumpsys activity services "$PKG" 2>/dev/null | grep -q SenseService \
+    || stop "시계 앱이 모으고 있지 않아요." "시계에서 금연·금주노트 앱을 열고 「켜기」를 누른 뒤 wear collect 를 다시 해 주세요."
+  la=$(last_t acc); lh=$(last_t hr)
+  command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+  # 어떻게 끝나든(Ctrl+C · 쓰기 실패로 멈춤) Termux 를 깨워 둔 것을 풉니다 (Codex #156)
+  trap 'command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock' EXIT
+  trap 'say ""; say "[끝] 이번에 손 움직임 $total 줄을 모았어요. 정리: wear summary"; exit 0' INT TERM
+  tmp=$(mktemp); tmh=$(mktemp)
+  say "[모으기] ${iv}초마다 시계에서 읽어 $DATA 에 덧붙여요. 화면이 꺼져도 돌도록 Termux 를 깨어 있게 했어요. 멈추려면 Ctrl+C."
+  say "         기록은 이 휴대폰에만 있어요. 숫자만 모으고 판정하지 않아요."
+  while :; do
+    if adb -s "$D" exec-out run-as "$PKG" cat files/test_last.csv > "$tmp" 2>/dev/null && head -1 "$tmp" | grep -q '^t,'; then
+      fails=0
+      n0=$(wc -l < "$tmp")
+      got=$(append_new "$tmp" acc "t,ax,ay,az" "$la") || stop "기록 파일에 쓰지 못했어요." "휴대폰 저장 공간을 확인하고 wear collect 를 다시 해 주세요. 이미 받은 줄은 그대로 있어요."
+      n1=$(awk -F, -v a="$la" -v b="$got" 'NR>1 && $1+0>a+0 && $1+0<=b+0' "$tmp" | wc -l); la="$got"; total=$(( total + n1 ))
+      hn=0
+      if adb -s "$D" exec-out run-as "$PKG" cat files/test_hr.csv > "$tmh" 2>/dev/null && head -1 "$tmh" | grep -q '^t,'; then
+        got=$(append_new "$tmh" hr "t,bpm" "$lh") || stop "기록 파일에 쓰지 못했어요." "휴대폰 저장 공간을 확인하고 wear collect 를 다시 해 주세요."
+        hn=$(awk -F, -v a="$lh" -v b="$got" 'NR>1 && $1+0>a+0 && $1+0<=b+0' "$tmh" | wc -l); lh="$got"
+      fi
+      note=""; [ "$n0" -le 1 ] && note="  (시계 파일이 비었어요: 시계 화면이 꺼졌거나 「켜기」가 꺼졌을 수 있어요)"
+      say "$(date +%H:%M:%S)  손 움직임 +${n1}줄  맥박 +${hn}줄$note"
+    else
+      fails=$(( fails + 1 ))
+      say "$(date +%H:%M:%S)  시계를 읽지 못했어요 ($fails). 다시 이어 봐요."
+      adb connect "$D" >/dev/null 2>&1
+      [ "$fails" -eq 5 ] && say "      계속 안 되면 시계와 휴대폰이 같은 와이파이인지, 시계 무선 디버깅이 켜져 있는지 봐 주세요."
+    fi
+    i=$(( i + 1 )); [ -n "${WEAR_ROUNDS:-}" ] && [ "$i" -ge "$WEAR_ROUNDS" ] && kill -INT $$
+    sleep "$iv"
+  done
+}
+run_summary(){
+  local f day off out
+  ls "$DATA"/acc-*.csv >/dev/null 2>&1 || stop "$DATA 에 모은 기록이 없어요." "먼저 wear collect 를 돌려 주세요."
+  for f in $(ls "$DATA"/acc-*.csv | sort); do
+    day=$(basename "$f" .csv); day=${day#acc-}; out="$DATA/summary-$day.csv"
+    awk -F, -v hf="$DATA/hr-$day.csv" '
+      function lab(k,  c, v){ c="date -d @" (k*300) " +%H:%M"; c | getline v; close(c); return v }   # 그 시각의 시간대로 (서머타임·여행 · Codex #156)
+      BEGIN { while ((getline l < hf) > 0) { split(l, p, ","); if (p[1] !~ /^[0-9]+$/) continue; k=int(p[1]/300000); hn[k]++; hs[k]+=p[2]; if(!(k in lo)||p[2]<lo[k]) lo[k]=p[2]; if(p[2]>hi[k]) hi[k]=p[2]; seen[k]=1 } }
+      $1 ~ /^[0-9]+$/ { k=int($1/300000); seen[k]=1; n[k]++; m=sqrt($2*$2+$3*$3+$4*$4); s[k]+=m; q[k]+=m*m
+        e=atan2(($2<0?-$2:$2), sqrt($3*$3+$4*$4))*57.2958; es[k]+=e; if(e>=60) up[k]++
+        if(!(k in t0)||$1<t0[k]) t0[k]=$1; if($1>t1[k]) t1[k]=$1 }
+      END { print "시작,끝,표본,초당표본,흔들림,팔든각도평균,팔60도이상비율,맥박평균,맥박최저,맥박최고"
+        for (k in seen) ks[++c]=k+0
+        for (i=2;i<=c;i++){ v=ks[i]; j=i-1; while(j>0 && ks[j]>v){ ks[j+1]=ks[j]; j-- } ks[j+1]=v }
+        for (i=1;i<=c;i++){ k=ks[i]; r=""; sd=""; em=""; ur=""
+          if (n[k]) { sp=(t1[k]-t0[k])/1000; if(sp<1) sp=1; mu=s[k]/n[k]; v=q[k]/n[k]-mu*mu; if(v<0)v=0
+            r=sprintf("%.1f", n[k]/sp); sd=sprintf("%.2f", sqrt(v)); em=sprintf("%.0f", es[k]/n[k]); ur=sprintf("%.2f", up[k]/n[k]) }
+          ha=""; hl=""; hh=""; if (hn[k]) { ha=sprintf("%.0f", hs[k]/hn[k]); hl=lo[k]; hh=hi[k] }
+          printf "%s,%s,%d,%s,%s,%s,%s,%s,%s,%s\n", lab(k), lab(k+1), n[k], r, sd, em, ur, ha, hl, hh } }' "$f" > "$out" \
+      || stop "정리 파일을 쓰지 못했어요." "휴대폰 저장 공간을 확인해 주세요."
+    say "[정리] $day : $(( $(wc -l < "$out") - 1 ))칸 → $out"
+    head -13 "$out" | sed 's/^/  /'
+  done
+  [ -f "$DATA/gaps.csv" ] && say "빈 구간 기록: $DATA/gaps.csv (와이파이가 끊겼던 때)"
+  say "숫자만 정리했어요. 마셨는지·피곤한지 같은 판정은 하지 않아요."
+}
+
 CONN=""
 case "${1:-}" in
   ""|connect) connect ;;
   test) connect; run_test ;;
   install) connect; install_app ;;
-  *) say "쓰는 법: wear (다시 잇기) · wear install (시계 앱 깔기) · wear test (1분 시험)"; exit 2 ;;
+  collect) connect; run_collect ;;
+  summary) run_summary ;;
+  *) say "쓰는 법: wear (다시 잇기) · wear install (시계 앱 깔기) · wear test (1분 시험) · wear collect (계속 모으기) · wear summary (정리)"; exit 2 ;;
 esac

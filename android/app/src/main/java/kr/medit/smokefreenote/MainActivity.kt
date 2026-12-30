@@ -48,6 +48,7 @@ import java.io.File
  *                      받는 곳은 사람이 공유 창에서 고릅니다. 앱이 저절로 보내지 않습니다.
  *   clearShareCache()  그 사본(cache/share)을 지움 — 「모든 기록 지우기」에서 부름. 앱을 새로 열 때도 지웁니다.
  *   iqosAvailable() · iqosConnect() · iqosPoll() · iqosDisconnect()  아이코스 일루마 퍼프 수 읽기 (IqosBle.kt · 2026-12-21).
+ *   hrAvailable() · hrConnect() · hrDisconnect()  표준 블루투스 심박 센서 (같은 IqosBle.kt · 2026-12-30) → window.__hrNative(사건, 값).
  *                      WebView 에 Web Bluetooth 가 없어 셸이 대신 붙습니다. 결과는 window.__iqosNative(사건, 값) 으로 돌려줍니다.
  *                      블루투스 권한은 사람이 「아이코스에서 퍼프 수 읽기」를 누를 때 처음 묻습니다.
  *   alcoholHealthState() · requestAlcoholHealth() · writeAlcohol(json)  금주노트 「마셨어요」를 Health Connect 음주 칸에 남김 (AlcoholHealth.kt · 2026-12-25).
@@ -64,13 +65,22 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var health: HealthConnectManager
     private lateinit var iqos: IqosBle
+    private lateinit var hrBle: IqosBle   // 표준 블루투스 심박 센서 (2026-12-30) — 아이코스와 같은 코드, 서비스만 다름
+    private var bleWant = "iqos"         // 권한을 물은 뒤 어느 쪽을 이을지
 
     /* 블루투스 권한 — Android 12 이상은 찾기·연결(위치 아님), 11 이하는 OS 가 블루투스 찾기에 위치 권한을 요구합니다 */
     private val blePerms: Array<String>
         get() = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
                 else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
     private val askBle = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res.isNotEmpty() && res.values.all { it }) iqos.connect() else iqosEmit("error", "permission")
+        val ok = res.isNotEmpty() && res.values.all { it }
+        if (bleWant == "hr") { if (ok) hrBle.connect() else hrEmit("error", "permission") }
+        else { if (ok) iqos.connect() else iqosEmit("error", "permission") }
+    }
+    private fun hrEmit(ev: String, data: String) {
+        runOnUiThread {
+            if (this::web.isInitialized) web.evaluateJavascript("window.__hrNative && window.__hrNative(${JSONObject.quote(ev)}, ${JSONObject.quote(data)})", null)
+        }
     }
     private fun iqosEmit(ev: String, data: String) {
         runOnUiThread {
@@ -190,6 +200,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         health = HealthConnectManager(this)
         iqos = IqosBle(this) { ev, data -> iqosEmit(ev, data) }
+        hrBle = IqosBle(this, svc = IqosBle.HR_SVC, chrU = IqosBle.HR_MEAS, namePrefix = null) { ev, data -> hrEmit(ev, data) }
         // 새로 열 때만 지난번에 남은 카메라 원본을 지웁니다. 다시 만들어지는 중이면(카메라가 열려 있던 사이) 찍던 사진을 지우지 않습니다
         if (savedInstanceState == null) { clearPhotoCache(); clearShareCache() }
         else savedInstanceState.getString("cameraFile")?.let { cameraFile = File(it) }
@@ -281,6 +292,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         if (isFinishing) clearPhotoCache()   // 앱을 닫을 때만 — 화면 회전 등으로 다시 만들어질 때는 남김
         if (this::iqos.isInitialized) iqos.release()
+        if (this::hrBle.isInitialized) hrBle.release()
         if (this::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.stopLoading()
@@ -326,11 +338,20 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun iqosConnect() {
             runOnUiThread {
                 if (blePerms.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) iqos.connect()
-                else askBle.launch(blePerms)
+                else { bleWant = "iqos"; askBle.launch(blePerms) }
             }
         }
         @JavascriptInterface fun iqosPoll(): Boolean = iqos.poll()
         @JavascriptInterface fun iqosDisconnect() { runOnUiThread { iqos.disconnect() } }
+        /* 표준 블루투스 심박 센서 — 사람이 「블루투스 심박 잇기」를 눌렀을 때만. 알림 바이트는 16진 글자로 window.__hrNative("value", hex) */
+        @JavascriptInterface fun hrAvailable(): Boolean = hrBle.available()
+        @JavascriptInterface fun hrConnect() {
+            runOnUiThread {
+                if (blePerms.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) hrBle.connect()
+                else { bleWant = "hr"; askBle.launch(blePerms) }
+            }
+        }
+        @JavascriptInterface fun hrDisconnect() { runOnUiThread { hrBle.disconnect() } }
         @JavascriptInterface fun requestHealth() {
             if (!health.isAvailable()) { callback("""{"error":"unavailable"}"""); return }
             lifecycleScope.launch {
@@ -359,6 +380,19 @@ class MainActivity : ComponentActivity() {
             }
         }
         /** 피운 기록 앞뒤 30분 심박 — json 은 기록 시각(ms) 배열. 결과는 window.onNativeHrWindows({…}) 로 (권한이 없으면 {"error":…}) */
+        /** 시계와 링을 함께 찰 때 — 보낸 앱마다 심박(낮·밤)·밤 심박 변이·수면·걸음과 두 앱이 같은 5분 칸에 남긴 심박 차이. 최대 7일 */
+        @JavascriptInterface fun readBySource(json: String) {
+            val q = runCatching { org.json.JSONObject(json) }.getOrNull()
+            val hours = (q?.optInt("hours", 48) ?: 48).coerceIn(6, 168)
+            lifecycleScope.launch {
+                val res = try {
+                    if (!health.isAvailable()) """{"error":"unavailable"}"""
+                    else if (!health.hasAllPermissions()) """{"error":"permission"}"""
+                    else health.readBySource(hours).toString()
+                } catch (e: Exception) { """{"error":"read"}""" }
+                runOnUiThread { web.evaluateJavascript("window.onNativeBySource && window.onNativeBySource($res)", null) }
+            }
+        }
         @JavascriptInterface fun readHrWindows(json: String) {
             val times = runCatching { val a = org.json.JSONArray(json); (0 until a.length()).map { a.getLong(it) } }.getOrDefault(emptyList())
             lifecycleScope.launch {

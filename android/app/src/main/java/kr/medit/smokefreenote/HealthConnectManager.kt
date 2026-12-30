@@ -10,6 +10,7 @@ import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -62,10 +63,13 @@ class HealthConnectManager(private val context: Context) {
     /** 지난 24시간 걸음 합 — aggregate(COUNT_TOTAL).
      *  readRecords 원본을 더하면 폰(삼성 헬스·Google Fit)과 시계가 같은 걸음을 각자 써서 두 배로 세고, 한 번에 1,000건까지만 와서
      *  하루치가 잘립니다. aggregate 는 Health Connect 가 앱 우선순위로 겹친 것을 걸러 준 합계입니다 (MediNote#63 MN-63-1 · QA-tool #21). */
-    suspend fun readSteps24h(): Long {
+    suspend fun readSteps24h(): Long = readSteps24hOrNull() ?: 0L
+
+    /** 걸음 기록이 하나도 없으면 null — 0걸음으로 잰 것과 읽을 기록이 없던 것을 나눕니다 (상담용 요약 #159 Codex) */
+    suspend fun readSteps24hOrNull(): Long? {
         val now = Instant.now()
         val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(now.minusSeconds(86_400), now)))
-        return r[StepsRecord.COUNT_TOTAL] ?: 0L
+        return r[StepsRecord.COUNT_TOTAL]
     }
 
     /** 지난 6시간 심박 (bpm 목록) */
@@ -81,14 +85,17 @@ class HealthConnectManager(private val context: Context) {
         SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
 
     /** 지난 24시간 수면 합 (분) — 세션 길이 − 깨어 있던 단계. 단계가 없는 세션은 세션 길이 그대로 */
-    suspend fun readSleepMinutes24h(): Long {
+    suspend fun readSleepMinutes24h(): Long = readSleep24h().first
+
+    /** (잠든 분, 수면 기록 수) — 기록 수가 0이면 「0분 잠」이 아니라 읽을 수면 기록이 없던 것입니다 */
+    suspend fun readSleep24h(): Pair<Long, Int> {
         val now = Instant.now()
         val r = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
         return r.records.sumOf { rec ->
             val sessionSec = rec.endTime.epochSecond - rec.startTime.epochSecond
             val awakeSec = rec.stages.filter { it.stage in awakeStages }.sumOf { it.endTime.epochSecond - it.startTime.epochSecond }
             maxOf(0L, sessionSec - awakeSec) / 60
-        }
+        } to r.records.size
     }
 
     /** 한 번에 1,000건까지만 오므로 pageToken 을 끝까지 따라가며 모읍니다 */
@@ -179,17 +186,77 @@ class HealthConnectManager(private val context: Context) {
         return out
     }
 
+    /** 시계와 링을 함께 찰 때 (2026-12-30 · 대표님 「와치+링 동시 착용시 센싱내용의 계산」) — 값을 보낸 앱(dataOrigin)마다 따로 셉니다.
+     *  밤 = 어느 앱이든 수면 기록이 있는 시간. 수면 기록이 없으면 이 폰 시계로 0~6시. 심박 변이는 밤 값만.
+     *  pairs = 두 앱이 같은 5분 칸에 심박을 남긴 칸 수와 그 칸들의 차이 평균(|a-b|) — 두 기기가 서로 맞는 정도이지 정확도가 아닙니다.
+     *  돌려주는 모양: {"hours", "night":"sleep"|"clock", "sources":[{pkg, hrDay:[평균,개수], hrNight:[…], hrvNight:[…], sleepMin, steps}], "pairs":[{a,b,bins,meanDiff}]} — 숫자만, 판정 없음 */
+    suspend fun readBySource(hours: Int): JSONObject {
+        val now = Instant.now(); val from = now.minusSeconds(hours * 3_600L)
+        val fromMs = from.toEpochMilli(); val toMs = now.toEpochMilli()
+        val sleeps = readAll(SleepSessionRecord::class, from, now)
+        val nights = sleeps.map { Pair(it.startTime.toEpochMilli(), it.endTime.toEpochMilli()) }
+        val zone = java.time.ZoneId.systemDefault()
+        fun isNight(t: Long): Boolean =
+            if (nights.isNotEmpty()) nights.any { t >= it.first && t <= it.second }
+            else Instant.ofEpochMilli(t).atZone(zone).hour < 6
+        class Acc { var s = 0.0; var n = 0; fun add(x: Double) { s += x; n++ }; fun j() = org.json.JSONArray().put(if (n == 0) JSONObject.NULL else Math.round(s / n * 10.0) / 10.0).put(n) }
+        class Src { val day = Acc(); val night = Acc(); val hrv = Acc(); var sleepMin: Long? = null; var steps: Long? = null; val bins = HashMap<Long, DoubleArray>() }
+        val srcs = java.util.TreeMap<String, Src>()
+        val bin = 5 * 60_000L
+        for (rec in readAll(HeartRateRecord::class, from, now)) {
+            val o = srcs.getOrPut(rec.metadata.dataOrigin.packageName) { Src() }
+            for (smp in rec.samples) {
+                val t = smp.time.toEpochMilli(); if (t < fromMs || t > toMs) continue
+                val v = smp.beatsPerMinute.toDouble(); if (v < 25 || v > 250) continue
+                if (isNight(t)) o.night.add(v) else o.day.add(v)
+                val a = o.bins.getOrPut(Math.floorDiv(t, bin)) { DoubleArray(2) }; a[0] += v; a[1] += 1.0
+            }
+        }
+        try {
+            for (r in readAll(HeartRateVariabilityRmssdRecord::class, from, now)) {
+                val t = r.time.toEpochMilli(); if (!isNight(t)) continue
+                srcs.getOrPut(r.metadata.dataOrigin.packageName) { Src() }.hrv.add(r.heartRateVariabilityMillis)
+            }
+        } catch (_: SecurityException) {}
+        for (rec in sleeps) {
+            val sessionSec = rec.endTime.epochSecond - rec.startTime.epochSecond
+            val awakeSec = rec.stages.filter { it.stage in awakeStages }.sumOf { it.endTime.epochSecond - it.startTime.epochSecond }
+            val o = srcs.getOrPut(rec.metadata.dataOrigin.packageName) { Src() }
+            o.sleepMin = (o.sleepMin ?: 0L) + maxOf(0L, sessionSec - awakeSec) / 60   // null = 이 앱의 수면 기록 없음 · 0 = 기록은 있으나 잠든 시간 0분
+        }
+        val stepPkgs = readAll(StepsRecord::class, from, now).map { it.metadata.dataOrigin.packageName }.toSet()
+        for (pkg in stepPkgs) runCatching {
+            val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, now), setOf(DataOrigin(pkg))))
+            srcs.getOrPut(pkg) { Src() }.steps = r[StepsRecord.COUNT_TOTAL] ?: 0L   // 걸음 기록이 있는 앱만 — 여기 0은 잰 0걸음
+        }
+        val arr = org.json.JSONArray()
+        for ((pkg, o) in srcs) arr.put(JSONObject().put("pkg", pkg).put("hrDay", o.day.j()).put("hrNight", o.night.j()).put("hrvNight", o.hrv.j())
+            .put("sleepMin", o.sleepMin ?: JSONObject.NULL).put("steps", o.steps ?: JSONObject.NULL))
+        val pairs = org.json.JSONArray(); val keys = srcs.keys.toList()
+        for (i in keys.indices) for (k in i + 1 until keys.size) {
+            val a = srcs[keys[i]]!!.bins; val b = srcs[keys[k]]!!.bins
+            var n = 0; var d = 0.0
+            for ((key, x) in a) { val y = b[key] ?: continue; n++; d += Math.abs(x[0] / x[1] - y[0] / y[1]) }
+            if (n > 0) pairs.put(JSONObject().put("a", keys[i]).put("b", keys[k]).put("bins", n).put("meanDiff", Math.round(d / n * 10.0) / 10.0))
+        }
+        return JSONObject().put("hours", hours).put("night", if (nights.isNotEmpty()) "sleep" else "clock").put("sources", arr).put("pairs", pairs)
+    }
+
     /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}
      *  시계 센서 쪽(산소포화도 · 심박변이 · 안정시 심박 · 호흡수)은 허락한 것만 읽고 값이 없으면 null 입니다. 한 센서 읽기가 실패해도 핵심 값(걸음·심박·수면)은 그대로 돌려줍니다. */
     suspend fun readSummary(): JSONObject {
         val hr = readHeartRate6h()
         val granted = client.permissionController.getGrantedPermissions()
         fun has(c: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>) = HealthPermission.getReadPermission(c) in granted
+        val steps = readSteps24hOrNull()
+        val (sleepMin, sleepN) = readSleep24h()
         val out = JSONObject()
-            .put("steps", readSteps24h())
+            .put("steps", steps ?: 0L)
+            .put("stepsOk", steps != null)   // false = 걸음 기록이 없었음 (0걸음으로 잰 것이 아님)
             .put("hrAvg", if (hr.isEmpty()) JSONObject.NULL else hr.average().toInt())
             .put("hrN", hr.size)
-            .put("sleepMin", readSleepMinutes24h())
+            .put("sleepMin", sleepMin)
+            .put("sleepN", sleepN)           // 0 = 수면 기록이 없었음
             .put("at", Instant.now().toEpochMilli())
         if (has(OxygenSaturationRecord::class)) runCatching { val (a, n) = readSpo2(); out.put("spo2Avg", a?.let { round1(it) } ?: JSONObject.NULL).put("spo2N", n) }
         if (has(HeartRateVariabilityRmssdRecord::class)) runCatching { val (a, n) = readHrv(); out.put("hrvAvg", a?.let { Math.round(it).toInt() } ?: JSONObject.NULL).put("hrvN", n) }

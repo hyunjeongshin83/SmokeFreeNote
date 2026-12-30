@@ -31,11 +31,14 @@ FILES = [("SmokeFree_app.html", "index.html"), ("SmokeFree_app.html", "SmokeFree
          ("healthqr.js", "healthqr.js"),
          ("wristgesture.js", "wristgesture.js"),
          ("watchsense.js", "watchsense.js"),
-         ("trend.js", "trend.js")]
+         ("trend.js", "trend.js"),
+         ("wearables.js", "wearables.js"),
+         ("visitreport.js", "visitreport.js"),
+         ("dualwear.js", "dualwear.js")]
 DEST = ROOT / "android" / "app" / "src" / "main" / "assets"
 # 금주노트 — (원본, assets/na/ 안 이름). 앱 본체·저장 코드·시계·탄산·맥박 코드와 아이콘
 NA_DIR = ROOT / "na"
-NA_FILES = ["NonAlcohol_app.html", "nadb.js", "research-config.js", "research.js", "wristgesture.js", "watchsense.js", "intake.js", "hrline.js",
+NA_FILES = ["NonAlcohol_app.html", "nadb.js", "research-config.js", "research.js", "wristgesture.js", "watchsense.js", "intake.js", "hrline.js", "wearables.js", "visitreport.js", "dualwear.js",
             "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-512-maskable.png", "apple-touch-icon.png",
             "favicon-32.png", "vendor/sql-wasm.js", "vendor/sql-wasm.wasm"]
 
