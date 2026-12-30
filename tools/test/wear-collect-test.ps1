@@ -45,6 +45,15 @@ $st1 = (Get-Content (Join-Path $out '.state') -Raw).Trim()
 Write-Host "읽기 전용 때 끝 코드 $ro · 표시 $st0 → $st1"
 if ($ro -eq 0) { Write-Host 'FAIL 쓰기 실패인데 멈추지 않음'; $fail++ }
 if ($st1 -ne $st0) { Write-Host 'FAIL 쓰기 실패인데 표시가 앞으로 감'; $fail++ }
+# 머리줄만 있는 새 날짜 파일이 가장 늦어도 그 앞 파일의 마지막 시각에서 이어야 함 (Codex #156)
+Set-Content -Path (Join-Path $out '.state') -Value '0,0' -Encoding ASCII
+[IO.File]::WriteAllText((Join-Path $out 'acc-2099-12-31.csv'), "t,ax,ay,az`n")
+& $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 -Interval 5 -Hours 0.001 2>&1 | Write-Host
+$ts4 = @(Get-ChildItem $out -Filter 'acc-*.csv' | ForEach-Object { Get-Content $_.FullName } | Where-Object { $_ -match '^\d' } | ForEach-Object { $_.Split(',')[0] })
+$d4 = $ts4.Count - @($ts4 | Sort-Object -Unique).Count
+Write-Host "빈 새 날짜 파일 뒤 겹친 줄 $d4"
+if ($d4 -ne 0) { Write-Host 'FAIL 빈 새 날짜 파일 뒤 겹침'; $fail++ }
+Rename-Item (Join-Path $out 'acc-2099-12-31.csv') 'empty-day.txt'   # 정리는 실제 날짜로
 # 정리는 adb 없이도 돼야 함 (Codex #154)
 & $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode summary -Out $out -Adb "C:\no\adb.exe" 2>&1 | Write-Host
 $sum = Get-ChildItem $out -Filter 'summary-*.csv'

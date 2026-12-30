@@ -176,12 +176,17 @@ install_app(){
 # 시계 시험판은 마지막 2분만 남깁니다. 60초마다 읽어, 이미 받은 시각 뒤의 줄만 날짜별 파일에 덧붙입니다.
 # 기록은 이 휴대폰의 $HOME/wear-data 에만 둡니다. 25번/초라 하루 종일 모으면 손 움직임만 70MB 쯤 됩니다.
 DATA="${WEAR_DATA:-$HOME/wear-data}"
-last_t(){   # $1 acc|hr — 가장 늦은 날짜 파일의 마지막 시각 (덧붙인 뒤 멈췄어도 같은 줄이 두 번 들어가지 않게)
-  local f; f=$(ls "$DATA"/"$1"-*.csv 2>/dev/null | sort | tail -1)
-  [ -n "$f" ] || { echo 0; return; }
-  # 쓰다 끊겨 줄바꿈 없이 끝난 마지막 줄은 지웁니다 — 시계의 2분 창이 그 줄을 다시 줍니다 (Codex #156)
-  [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && sed -i '$d' "$f"
-  tail -5 "$f" | awk -F, '$1 ~ /^[0-9]+$/ {t=$1} END {print (t ? t : 0)}'
+last_t(){   # $1 acc|hr — 기록된 마지막 시각 (덧붙인 뒤 멈췄어도 같은 줄이 두 번 들어가지 않게)
+  local f t newest=1
+  for f in $(ls "$DATA"/"$1"-*.csv 2>/dev/null | sort -r); do
+    # 쓰다 끊겨 줄바꿈 없이 끝난 마지막 줄은 지웁니다 — 시계의 2분 창이 그 줄을 다시 줍니다 (Codex #156)
+    [ "$newest" = 1 ] && [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && sed -i '$d' "$f"
+    newest=0
+    # 머리줄만 있는 새 날짜 파일이면 그 앞 날짜 파일에서 찾습니다 (Codex #156)
+    t=$(tail -5 "$f" | awk -F, '$1 ~ /^[0-9]+$/ {t=$1} END {print (t ? t : 0)}')
+    [ "$t" != 0 ] && { echo "$t"; return; }
+  done
+  echo 0
 }
 day_of(){ date -d "@$(( $1 / 1000 ))" +%F; }
 append_new(){   # $1 받은 파일, $2 acc|hr, $3 머리줄, $4 지난 시각 → 새 마지막 시각을 출력 (쓰기 실패면 1)

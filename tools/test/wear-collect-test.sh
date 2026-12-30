@@ -28,6 +28,12 @@ if [ "$(id -u)" != 0 ]; then
   echo "읽기 전용 때 끝 코드 $ro"; [ "$ro" != 0 ] || f "쓰기 실패인데 멈추지 않음"
   n3=$(ts | wc -l); [ "$n3" = "$n2" ] || f "쓰기 실패인데 줄이 늘었음"
 else echo "(root 라 읽기 전용 시험은 건너뜀)"; fi
+# 머리줄만 있는 새 날짜 파일이 가장 늦어도 그 앞 파일의 마지막 시각에서 이어야 함 (Codex #156)
+printf 't,ax,ay,az\n' > "$HOME/wear-data/acc-2099-12-31.csv"
+WEAR_INTERVAL=3 WEAR_ROUNDS=1 timeout 60 bash "$W" collect >/dev/null
+d4=$(ts | sort | uniq -d | wc -l); echo "빈 새 날짜 파일 뒤 겹친 줄 $d4"
+[ "$d4" = 0 ] || f "빈 새 날짜 파일 뒤 겹침"
+mv "$HOME/wear-data/acc-2099-12-31.csv" "$HOME/wear-data/empty-day.txt"   # 정리는 실제 날짜로
 timeout 60 bash "$W" summary | head -5
 s=$(ls "$HOME"/wear-data/summary-*.csv 2>/dev/null | tail -1); [ -n "$s" ] || f "정리 파일 없음"
 [ -n "$s" ] && { head -1 "$s" | grep -q 맥박평균 || f "머리줄"; tail -n +2 "$s" | cut -d, -f8 | grep -qE '^[0-9]+$' || f "맥박 평균 빈칸"; }
