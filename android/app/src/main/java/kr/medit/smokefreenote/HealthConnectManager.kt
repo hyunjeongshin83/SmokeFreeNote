@@ -63,10 +63,13 @@ class HealthConnectManager(private val context: Context) {
     /** 지난 24시간 걸음 합 — aggregate(COUNT_TOTAL).
      *  readRecords 원본을 더하면 폰(삼성 헬스·Google Fit)과 시계가 같은 걸음을 각자 써서 두 배로 세고, 한 번에 1,000건까지만 와서
      *  하루치가 잘립니다. aggregate 는 Health Connect 가 앱 우선순위로 겹친 것을 걸러 준 합계입니다 (MediNote#63 MN-63-1 · QA-tool #21). */
-    suspend fun readSteps24h(): Long {
+    suspend fun readSteps24h(): Long = readSteps24hOrNull() ?: 0L
+
+    /** 걸음 기록이 하나도 없으면 null — 0걸음으로 잰 것과 읽을 기록이 없던 것을 나눕니다 (상담용 요약 #159 Codex) */
+    suspend fun readSteps24hOrNull(): Long? {
         val now = Instant.now()
         val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(now.minusSeconds(86_400), now)))
-        return r[StepsRecord.COUNT_TOTAL] ?: 0L
+        return r[StepsRecord.COUNT_TOTAL]
     }
 
     /** 지난 6시간 심박 (bpm 목록) */
@@ -82,14 +85,17 @@ class HealthConnectManager(private val context: Context) {
         SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
 
     /** 지난 24시간 수면 합 (분) — 세션 길이 − 깨어 있던 단계. 단계가 없는 세션은 세션 길이 그대로 */
-    suspend fun readSleepMinutes24h(): Long {
+    suspend fun readSleepMinutes24h(): Long = readSleep24h().first
+
+    /** (잠든 분, 수면 기록 수) — 기록 수가 0이면 「0분 잠」이 아니라 읽을 수면 기록이 없던 것입니다 */
+    suspend fun readSleep24h(): Pair<Long, Int> {
         val now = Instant.now()
         val r = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(now.minusSeconds(86_400), now)))
         return r.records.sumOf { rec ->
             val sessionSec = rec.endTime.epochSecond - rec.startTime.epochSecond
             val awakeSec = rec.stages.filter { it.stage in awakeStages }.sumOf { it.endTime.epochSecond - it.startTime.epochSecond }
             maxOf(0L, sessionSec - awakeSec) / 60
-        }
+        } to r.records.size
     }
 
     /** 한 번에 1,000건까지만 오므로 pageToken 을 끝까지 따라가며 모읍니다 */
@@ -241,11 +247,15 @@ class HealthConnectManager(private val context: Context) {
         val hr = readHeartRate6h()
         val granted = client.permissionController.getGrantedPermissions()
         fun has(c: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>) = HealthPermission.getReadPermission(c) in granted
+        val steps = readSteps24hOrNull()
+        val (sleepMin, sleepN) = readSleep24h()
         val out = JSONObject()
-            .put("steps", readSteps24h())
+            .put("steps", steps ?: 0L)
+            .put("stepsOk", steps != null)   // false = 걸음 기록이 없었음 (0걸음으로 잰 것이 아님)
             .put("hrAvg", if (hr.isEmpty()) JSONObject.NULL else hr.average().toInt())
             .put("hrN", hr.size)
-            .put("sleepMin", readSleepMinutes24h())
+            .put("sleepMin", sleepMin)
+            .put("sleepN", sleepN)           // 0 = 수면 기록이 없었음
             .put("at", Instant.now().toEpochMilli())
         if (has(OxygenSaturationRecord::class)) runCatching { val (a, n) = readSpo2(); out.put("spo2Avg", a?.let { round1(it) } ?: JSONObject.NULL).put("spo2N", n) }
         if (has(HeartRateVariabilityRmssdRecord::class)) runCatching { val (a, n) = readHrv(); out.put("hrvAvg", a?.let { Math.round(it).toInt() } ?: JSONObject.NULL).put("hrvN", n) }
