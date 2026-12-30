@@ -124,11 +124,14 @@ function Append-New($rows, [long]$last, $prefix, $header) {
     if (-not $byDay.ContainsKey($k)) { $byDay[$k] = New-Object System.Collections.Generic.List[string] }
     $byDay[$k].Add($r); $n++; if ($t -gt $max) { $max = $t }
   }
-  foreach ($k in $byDay.Keys) {
-    $p = Join-Path $Out "$prefix-$k.csv"
-    if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, "$header`n") }
-    [IO.File]::AppendAllText($p, (($byDay[$k] -join "`n") + "`n"))
-  }
+  # 쓰기에 실패하면 표시(.state)를 앞으로 옮기지 않고 멈춥니다 — 못 쓴 줄을 건너뛰지 않게 (Codex #154)
+  try {
+    foreach ($k in $byDay.Keys) {
+      $p = Join-Path $Out "$prefix-$k.csv"
+      if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, "$header`n") }
+      [IO.File]::AppendAllText($p, (($byDay[$k] -join "`n") + "`n"))
+    }
+  } catch { Stop-With "기록 파일에 쓰지 못했어요: $($_.Exception.Message)" "$Out 폴더가 읽기 전용이 아닌지, 디스크 공간이 있는지 확인하고 다시 실행해 주세요. 이미 받은 줄은 그대로 있어요." }
   return @($n, $max, $first)
 }
 
@@ -165,11 +168,11 @@ function Collect {
           [IO.File]::AppendAllText($g, "$la,$($r[2]),$([math]::Round(($r[2]-$la)/1000))`n")
         }
         $la = [long]$r[1]
-        Set-Content -Path $STATE -Value "$la,$lh" -Encoding ASCII
+        Set-Content -Path $STATE -Value "$la,$lh" -Encoding ASCII -ErrorAction Stop
         $hr = Read-Watch $d 'test_hr.csv'
         $h = @(0, $lh, 0); if ($hr) { $h = Append-New $hr $lh 'hr' 't,bpm' }
         $lh = [long]$h[1]
-        Set-Content -Path $STATE -Value "$la,$lh" -Encoding ASCII
+        Set-Content -Path $STATE -Value "$la,$lh" -Encoding ASCII -ErrorAction Stop
         $total += $r[0]
         $note = ''; if ($acc.Count -eq 0) { $note = '  (시계 파일이 비었어요: 화면이 꺼졌거나 「켜기」가 꺼졌을 수 있어요)' }
         Say "$(Get-Date -Format HH:mm:ss)  손 움직임 +$($r[0])줄  맥박 +$($h[0])줄$note"

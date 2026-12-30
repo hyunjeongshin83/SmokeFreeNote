@@ -27,6 +27,17 @@ $dup2 = $ts2.Count - @($ts2 | Sort-Object -Unique).Count
 Write-Host "다시 시작 뒤 줄 $($ts2.Count) · 겹친 줄 $dup2"
 if ($dup2 -ne 0) { Write-Host 'FAIL 다시 시작하면 같은 줄이 두 번 들어감'; $fail++ }
 if ($ts2.Count -le $ts.Count) { Write-Host 'FAIL 다시 시작 뒤 새 줄이 없음'; $fail++ }
+# 기록 파일이 읽기 전용이면 멈추고, 표시를 앞으로 옮기지 않아야 함 (Codex #154)
+$st0 = (Get-Content (Join-Path $out '.state') -Raw).Trim()
+$af = Get-ChildItem $out -Filter 'acc-*.csv' | Sort-Object Name | Select-Object -Last 1
+$af.IsReadOnly = $true
+& $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 -Interval 5 -Hours 0.002 2>&1 | Write-Host
+$ro = $LASTEXITCODE
+$af.IsReadOnly = $false
+$st1 = (Get-Content (Join-Path $out '.state') -Raw).Trim()
+Write-Host "읽기 전용 때 끝 코드 $ro · 표시 $st0 → $st1"
+if ($ro -eq 0) { Write-Host 'FAIL 쓰기 실패인데 멈추지 않음'; $fail++ }
+if ($st1 -ne $st0) { Write-Host 'FAIL 쓰기 실패인데 표시가 앞으로 감'; $fail++ }
 # 정리는 adb 없이도 돼야 함 (Codex #154)
 & $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode summary -Out $out -Adb "C:\no\adb.exe" 2>&1 | Write-Host
 $sum = Get-ChildItem $out -Filter 'summary-*.csv'
