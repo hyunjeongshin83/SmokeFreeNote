@@ -1788,7 +1788,9 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     var V = window.VisitReport; if(!V || !$("vr_card")) { if($("vr_card")) $("vr_card").style.display = "none"; return; }
     function samples(){ var out = [];
       (st.measures || []).forEach(function(m){ if(!m || m.kind !== "health" || !m.v) return; var v = m.v, src = "헬스 커넥트";
-        [["hr", v.hrAvg], ["rest", v.restHr], ["hrv", v.hrvAvg], ["steps", v.steps], ["sleep", v.sleepMin], ["spo2", v.spo2Avg]].forEach(function(p){ if(typeof p[1] === "number") out.push({t:m.t, k:p[0], v:p[1], src:src}); }); });
+        // 걸음·수면의 0은 「기록이 없어 0으로 채운 것」일 수 있다 — 새 셸은 stepsOk·sleepN 으로 알려 주고, 그 표시가 없는 옛 기록의 0은 받지 못한 값으로 본다 (#159 Codex)
+        var stepsOk = v.steps > 0 || v.stepsOk === true, sleepOk = v.sleepMin > 0 || v.sleepN > 0;
+        [["hr", v.hrAvg], ["rest", v.restHr], ["hrv", v.hrvAvg], ["steps", stepsOk ? v.steps : null], ["sleep", sleepOk ? v.sleepMin : null], ["spo2", v.spo2Avg]].forEach(function(p){ if(typeof p[1] === "number") out.push({t:m.t, k:p[0], v:p[1], src:src}); }); });
       return out; }
     function self(){ var p = proSummary(), rows = p.rows(), slips = rows.filter(function(r){ return r.kind === "피움"; }).length, c = {}, from = Date.now() - 30*864e5;
       rows.forEach(function(r){ r.trig.forEach(function(k){ c[k] = (c[k] || 0) + 1; }); });
@@ -1926,6 +1928,8 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
       if(!r || r.error){ $("d_health_out").textContent = r && r.error==="denied" ? "권한을 허락하지 않아 읽지 않았어요." : "읽지 못했어요."; return; }
       var hv = {steps:r.steps||0, hrAvg:r.hrAvg==null?null:r.hrAvg, hrN:r.hrN||0, sleepMin:r.sleepMin||0};
       ["spo2Avg","spo2N","hrvAvg","hrvN","restHr","respAvg"].forEach(function(k){ if(r[k]!=null && typeof r[k]==="number" && isFinite(r[k])) hv[k] = r[k]; });
+      if(typeof r.stepsOk === "boolean") hv.stepsOk = r.stepsOk;   // 걸음 기록이 있었는지 — 없던 날의 0은 상담용 요약에서 「잰 값」으로 세지 않는다 (#159 Codex)
+      if(typeof r.sleepN === "number" && isFinite(r.sleepN)) hv.sleepN = r.sleepN;
       st.measures.unshift({t:Date.now(), kind:"health", v:hv}); var saved = save();
       if(!saved) st.measures.shift(); else fetchWins(true);   // 피운 기록 앞뒤 30분 심박도 같이 (셸에 readHrWindows 가 있을 때만)
       $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간"+watchPart(hv)+(saved?" — 이 폰에 저장했어요":" — 저장 공간이 부족해 저장하지 못했어요");
