@@ -200,7 +200,7 @@ class HealthConnectManager(private val context: Context) {
             if (nights.isNotEmpty()) nights.any { t >= it.first && t <= it.second }
             else Instant.ofEpochMilli(t).atZone(zone).hour < 6
         class Acc { var s = 0.0; var n = 0; fun add(x: Double) { s += x; n++ }; fun j() = org.json.JSONArray().put(if (n == 0) JSONObject.NULL else Math.round(s / n * 10.0) / 10.0).put(n) }
-        class Src { val day = Acc(); val night = Acc(); val hrv = Acc(); var sleepMin = 0L; var steps: Long? = null; val bins = HashMap<Long, DoubleArray>() }
+        class Src { val day = Acc(); val night = Acc(); val hrv = Acc(); var sleepMin: Long? = null; var steps: Long? = null; val bins = HashMap<Long, DoubleArray>() }
         val srcs = java.util.TreeMap<String, Src>()
         val bin = 5 * 60_000L
         for (rec in readAll(HeartRateRecord::class, from, now)) {
@@ -221,16 +221,17 @@ class HealthConnectManager(private val context: Context) {
         for (rec in sleeps) {
             val sessionSec = rec.endTime.epochSecond - rec.startTime.epochSecond
             val awakeSec = rec.stages.filter { it.stage in awakeStages }.sumOf { it.endTime.epochSecond - it.startTime.epochSecond }
-            srcs.getOrPut(rec.metadata.dataOrigin.packageName) { Src() }.sleepMin += maxOf(0L, sessionSec - awakeSec) / 60
+            val o = srcs.getOrPut(rec.metadata.dataOrigin.packageName) { Src() }
+            o.sleepMin = (o.sleepMin ?: 0L) + maxOf(0L, sessionSec - awakeSec) / 60   // null = 이 앱의 수면 기록 없음 · 0 = 기록은 있으나 잠든 시간 0분
         }
         val stepPkgs = readAll(StepsRecord::class, from, now).map { it.metadata.dataOrigin.packageName }.toSet()
         for (pkg in stepPkgs) runCatching {
             val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, now), setOf(DataOrigin(pkg))))
-            srcs.getOrPut(pkg) { Src() }.steps = r[StepsRecord.COUNT_TOTAL] ?: 0L
+            srcs.getOrPut(pkg) { Src() }.steps = r[StepsRecord.COUNT_TOTAL] ?: 0L   // 걸음 기록이 있는 앱만 — 여기 0은 잰 0걸음
         }
         val arr = org.json.JSONArray()
         for ((pkg, o) in srcs) arr.put(JSONObject().put("pkg", pkg).put("hrDay", o.day.j()).put("hrNight", o.night.j()).put("hrvNight", o.hrv.j())
-            .put("sleepMin", o.sleepMin).put("steps", o.steps ?: JSONObject.NULL))
+            .put("sleepMin", o.sleepMin ?: JSONObject.NULL).put("steps", o.steps ?: JSONObject.NULL))
         val pairs = org.json.JSONArray(); val keys = srcs.keys.toList()
         for (i in keys.indices) for (k in i + 1 until keys.size) {
             val a = srcs[keys[i]]!!.bins; val b = srcs[keys[k]]!!.bins

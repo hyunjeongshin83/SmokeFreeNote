@@ -49,8 +49,9 @@
   function val(src, m) {   // [평균, 개수] 또는 숫자 → 보일 값 (없으면 null)
     var x = src[m];
     if (Array.isArray(x)) return num(x[0]) && x[1] > 0 ? { v: x[0], n: x[1] } : null;
-    if (m === "sleepMin") return num(x) && x > 0 ? { v: Math.round(x / 60 * 10) / 10, n: null } : null;
-    return num(x) && x > 0 ? { v: Math.round(x), n: null } : null;
+    // 걸음·수면은 셸이 「기록 없음」을 null 로 보낸다 — 0은 잰 값이라 숨기지 않는다 (#160 Codex)
+    if (m === "sleepMin") return num(x) && x >= 0 ? { v: Math.round(x / 60 * 10) / 10, n: null } : null;
+    return num(x) && x >= 0 ? { v: Math.round(x), n: null } : null;
   }
   function plan(r) {
     if (!r || r.error) return { error: (r && r.error) || "none" };

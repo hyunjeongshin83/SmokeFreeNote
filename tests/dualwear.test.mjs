@@ -48,3 +48,11 @@ test("오류 · 이상한 값", () => {
 test("규칙마다 근거가 있거나 고르지 않는다", () => {
   for (const r of D.RULES) { if (r.prefer) assert.ok(r.cite.length, r.m); for (const c of r.cite) assert.ok(D.CITE[c], c); }
 });
+
+test("걸음 0은 잰 값이라 숨기지 않고, 기록이 없는 앱(null)만 뺀다 (#160 Codex)", () => {
+  const r = Object.fromEntries(D.plan({ hours: 48, night: "clock", sources: [
+    { pkg: "com.ouraring.oura", hrDay: [null, 0], hrNight: [null, 0], hrvNight: [null, 0], sleepMin: null, steps: 0 },
+    { pkg: "com.fitbit.FitbitMobile", hrDay: [null, 0], hrNight: [null, 0], hrvNight: [null, 0], sleepMin: 400, steps: 6400 } ], pairs: [] }).rows.map(x => [x.m, x]));
+  assert.equal(r.steps.pick, null); assert.equal(r.steps.all.length, 2, "두 기기 걸음을 모두 보여 줌");
+  assert.equal(r.sleepMin.all.length, 1, "수면 기록이 없는 링(null)은 빠짐"); assert.equal(r.sleepMin.pick.src.kind, "watch");
+});
