@@ -1,0 +1,17 @@
+#!/bin/bash
+# 가짜 adb — wear.sh collect 시험용. 실제 시계 없이 지금 시각 기준 2분 창(25번/초 손 움직임, 1번/초 맥박)을 돌려줍니다.
+a=("$@"); [ "${a[0]}" = -s ] && a=("${a[@]:2}")
+now=$(date +%s%3N); s=$(( now - 120000 ))
+case "${a[0]}" in
+  devices) echo "List of devices attached"; printf '10.0.0.5:40001\tdevice\n' ;;
+  get-state) echo device ;;
+  connect) echo "connected to ${a[1]}" ;;
+  shell) case "${a[1]}" in run-as) echo "uid=10123" ;; dumpsys) echo "ServiceRecord{x kr.medit.smokefreenote/.wear.SenseService}" ;; esac ;;
+  exec-out)
+    case "${a[4]}" in
+      files/test_last.csv) echo "t,ax,ay,az"; awk -v s=$(( s - s % 40 )) -v e="$now" 'BEGIN{for(t=s;t<=e;t+=40) printf "%d,%.3f,1.200,%.3f\n", t, sin(t/1000)*9, cos(t/1000)*9}' ;;
+      files/test_hr.csv) echo "t,bpm"; awk -v s=$(( s - s % 1000 )) -v e="$now" 'BEGIN{for(t=s;t<=e;t+=1000) printf "%d,%d\n", t, 70+(t/1000)%7}' ;;
+      *) exit 1 ;;
+    esac ;;
+esac
+exit 0
