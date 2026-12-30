@@ -33,7 +33,8 @@ FILES = [("SmokeFree_app.html", "index.html"), ("SmokeFree_app.html", "SmokeFree
          ("watchsense.js", "watchsense.js"),
          ("trend.js", "trend.js"),
          ("wearables.js", "wearables.js"),
-         ("visitreport.js", "visitreport.js")]
+         ("visitreport.js", "visitreport.js"),
+         ("dualwear.js", "dualwear.js")]
 DEST = ROOT / "android" / "app" / "src" / "main" / "assets"
 # 금주노트 — (원본, assets/na/ 안 이름). 앱 본체·저장 코드·시계·탄산·맥박 코드와 아이콘
 NA_DIR = ROOT / "na"

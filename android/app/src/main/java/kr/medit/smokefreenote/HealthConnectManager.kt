@@ -10,6 +10,7 @@ import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -177,6 +178,61 @@ class HealthConnectManager(private val context: Context) {
             out.put(t.toString(), a)
         }
         return out
+    }
+
+    /** 시계와 링을 함께 찰 때 (2026-12-30 · 대표님 「와치+링 동시 착용시 센싱내용의 계산」) — 값을 보낸 앱(dataOrigin)마다 따로 셉니다.
+     *  밤 = 어느 앱이든 수면 기록이 있는 시간. 수면 기록이 없으면 이 폰 시계로 0~6시. 심박 변이는 밤 값만.
+     *  pairs = 두 앱이 같은 5분 칸에 심박을 남긴 칸 수와 그 칸들의 차이 평균(|a-b|) — 두 기기가 서로 맞는 정도이지 정확도가 아닙니다.
+     *  돌려주는 모양: {"hours", "night":"sleep"|"clock", "sources":[{pkg, hrDay:[평균,개수], hrNight:[…], hrvNight:[…], sleepMin, steps}], "pairs":[{a,b,bins,meanDiff}]} — 숫자만, 판정 없음 */
+    suspend fun readBySource(hours: Int): JSONObject {
+        val now = Instant.now(); val from = now.minusSeconds(hours * 3_600L)
+        val fromMs = from.toEpochMilli(); val toMs = now.toEpochMilli()
+        val sleeps = readAll(SleepSessionRecord::class, from, now)
+        val nights = sleeps.map { Pair(it.startTime.toEpochMilli(), it.endTime.toEpochMilli()) }
+        val zone = java.time.ZoneId.systemDefault()
+        fun isNight(t: Long): Boolean =
+            if (nights.isNotEmpty()) nights.any { t >= it.first && t <= it.second }
+            else Instant.ofEpochMilli(t).atZone(zone).hour < 6
+        class Acc { var s = 0.0; var n = 0; fun add(x: Double) { s += x; n++ }; fun j() = org.json.JSONArray().put(if (n == 0) JSONObject.NULL else Math.round(s / n * 10.0) / 10.0).put(n) }
+        class Src { val day = Acc(); val night = Acc(); val hrv = Acc(); var sleepMin = 0L; var steps: Long? = null; val bins = HashMap<Long, DoubleArray>() }
+        val srcs = java.util.TreeMap<String, Src>()
+        val bin = 5 * 60_000L
+        for (rec in readAll(HeartRateRecord::class, from, now)) {
+            val o = srcs.getOrPut(rec.metadata.dataOrigin.packageName) { Src() }
+            for (smp in rec.samples) {
+                val t = smp.time.toEpochMilli(); if (t < fromMs || t > toMs) continue
+                val v = smp.beatsPerMinute.toDouble(); if (v < 25 || v > 250) continue
+                if (isNight(t)) o.night.add(v) else o.day.add(v)
+                val a = o.bins.getOrPut(Math.floorDiv(t, bin)) { DoubleArray(2) }; a[0] += v; a[1] += 1.0
+            }
+        }
+        try {
+            for (r in readAll(HeartRateVariabilityRmssdRecord::class, from, now)) {
+                val t = r.time.toEpochMilli(); if (!isNight(t)) continue
+                srcs.getOrPut(r.metadata.dataOrigin.packageName) { Src() }.hrv.add(r.heartRateVariabilityMillis)
+            }
+        } catch (_: SecurityException) {}
+        for (rec in sleeps) {
+            val sessionSec = rec.endTime.epochSecond - rec.startTime.epochSecond
+            val awakeSec = rec.stages.filter { it.stage in awakeStages }.sumOf { it.endTime.epochSecond - it.startTime.epochSecond }
+            srcs.getOrPut(rec.metadata.dataOrigin.packageName) { Src() }.sleepMin += maxOf(0L, sessionSec - awakeSec) / 60
+        }
+        val stepPkgs = readAll(StepsRecord::class, from, now).map { it.metadata.dataOrigin.packageName }.toSet()
+        for (pkg in stepPkgs) runCatching {
+            val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, now), setOf(DataOrigin(pkg))))
+            srcs.getOrPut(pkg) { Src() }.steps = r[StepsRecord.COUNT_TOTAL] ?: 0L
+        }
+        val arr = org.json.JSONArray()
+        for ((pkg, o) in srcs) arr.put(JSONObject().put("pkg", pkg).put("hrDay", o.day.j()).put("hrNight", o.night.j()).put("hrvNight", o.hrv.j())
+            .put("sleepMin", o.sleepMin).put("steps", o.steps ?: JSONObject.NULL))
+        val pairs = org.json.JSONArray(); val keys = srcs.keys.toList()
+        for (i in keys.indices) for (k in i + 1 until keys.size) {
+            val a = srcs[keys[i]]!!.bins; val b = srcs[keys[k]]!!.bins
+            var n = 0; var d = 0.0
+            for ((key, x) in a) { val y = b[key] ?: continue; n++; d += Math.abs(x[0] / x[1] - y[0] / y[1]) }
+            if (n > 0) pairs.put(JSONObject().put("a", keys[i]).put("b", keys[k]).put("bins", n).put("meanDiff", Math.round(d / n * 10.0) / 10.0))
+        }
+        return JSONObject().put("hours", hours).put("night", if (nights.isNotEmpty()) "sleep" else "clock").put("sources", arr).put("pairs", pairs)
     }
 
     /** 웹 화면으로 넘길 요약 — {steps, hrAvg, hrN, sleepMin, spo2Avg, spo2N, hrvAvg, hrvN, restHr, respAvg, at}

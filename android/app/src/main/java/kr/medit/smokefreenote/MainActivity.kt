@@ -380,6 +380,19 @@ class MainActivity : ComponentActivity() {
             }
         }
         /** 피운 기록 앞뒤 30분 심박 — json 은 기록 시각(ms) 배열. 결과는 window.onNativeHrWindows({…}) 로 (권한이 없으면 {"error":…}) */
+        /** 시계와 링을 함께 찰 때 — 보낸 앱마다 심박(낮·밤)·밤 심박 변이·수면·걸음과 두 앱이 같은 5분 칸에 남긴 심박 차이. 최대 7일 */
+        @JavascriptInterface fun readBySource(json: String) {
+            val q = runCatching { org.json.JSONObject(json) }.getOrNull()
+            val hours = (q?.optInt("hours", 48) ?: 48).coerceIn(6, 168)
+            lifecycleScope.launch {
+                val res = try {
+                    if (!health.isAvailable()) """{"error":"unavailable"}"""
+                    else if (!health.hasAllPermissions()) """{"error":"permission"}"""
+                    else health.readBySource(hours).toString()
+                } catch (e: Exception) { """{"error":"read"}""" }
+                runOnUiThread { web.evaluateJavascript("window.onNativeBySource && window.onNativeBySource($res)", null) }
+            }
+        }
         @JavascriptInterface fun readHrWindows(json: String) {
             val times = runCatching { val a = org.json.JSONArray(json); (0 until a.length()).map { a.getLong(it) } }.getOrDefault(emptyList())
             lifecycleScope.launch {
