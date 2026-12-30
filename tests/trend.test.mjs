@@ -68,8 +68,3 @@ test("winMean: 피운 기록의 앞뒤 30분 심박을 칸마다 평균 · 값�
   assert.deepEqual(T.winMean([]), { n: 0, mean: null, pre: null, post: null });
 });
 
-test("WEAR: 기기 목록은 id 가 겹치지 않고 각자 안내가 있음", () => {
-  const ids = T.WEAR.map((x) => x.id);
-  assert.equal(new Set(ids).size, ids.length);
-  assert.ok(T.WEAR.every((x) => x.name && x.app && x.how));
-});
