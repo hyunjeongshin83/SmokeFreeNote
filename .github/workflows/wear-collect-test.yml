@@ -1,0 +1,14 @@
+name: 윈도우 시계 기록 모으기 시험
+on:
+  pull_request:
+    paths: ['tools/wear-collect.ps1', 'tools/test/**', '.github/workflows/wear-collect-test.yml']
+  push:
+    branches: ['wear-windows']
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows PowerShell 5.1 에서 가짜 adb 로 시험
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/wear-collect-test.ps1
