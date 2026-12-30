@@ -1,4 +1,4 @@
-# 가짜 adb — wear-collect.ps1 시험용. 실제 기기 없이 2분 창(10Hz 손 움직임, 1Hz 맥박)을 지금 시각 기준으로 돌려줍니다.
+﻿# 가짜 adb — wear-collect.ps1 시험용. 실제 기기 없이 2분 창(10Hz 손 움직임, 1Hz 맥박)을 지금 시각 기준으로 돌려줍니다.
 $a = @($args)
 if ($a.Count -ge 2 -and $a[0] -eq '-s') { $a = $a[2..($a.Count - 1)] }
 switch ($a[0]) {

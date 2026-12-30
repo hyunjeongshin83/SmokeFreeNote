@@ -1,4 +1,4 @@
-# wear-collect.ps1 시험 (가짜 adb). 모으기 40초 → 줄 수·겹침·정리 파일을 확인합니다.
+﻿# wear-collect.ps1 시험 (가짜 adb). 모으기 40초 → 줄 수·겹침·정리 파일을 확인합니다.
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $out = Join-Path $env:TEMP ("wc-" + [guid]::NewGuid().ToString('N'))
