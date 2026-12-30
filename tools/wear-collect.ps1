@@ -42,8 +42,8 @@ function Find-Adb {
   }
   Stop-With 'adb 를 찾지 못했어요.' "구글 공식 페이지 https://developer.android.com/tools/releases/platform-tools 에서 Windows 용 SDK Platform-Tools 를 받아 약관을 읽고 동의한 뒤, 압축을 $HOME\platform-tools 에 풀어 주세요. 그다음 이 명령을 다시 실행하세요."
 }
-$script:ADB = $null   # 모으기·설치 때만 찾습니다 (정리는 adb 없이도 됩니다 · Codex #154)
-function A { $o = & $script:ADB @args 2>&1 | Out-String; return $o }
+$script:AdbExe = $null   # 매개변수 $Adb 와 다른 이름 (PowerShell 은 대소문자를 가리지 않음) · 모으기·설치 때만 찾습니다 (정리는 adb 없이도 됩니다 · Codex #154)
+function A { $o = & $script:AdbExe @args 2>&1 | Out-String; return $o }
 
 function Dev-Ok($d) { $l = (A devices) -split "`r?`n"; return [bool]($l | Where-Object { $_ -match ('^' + [regex]::Escape($d) + '\s+device\s*$') }) }
 
@@ -60,7 +60,7 @@ function Ask-Addr($what) {
 }
 
 function Connect-Watch {
-  if (-not $script:ADB) { $script:ADB = Find-Adb }
+  if (-not $script:AdbExe) { $script:AdbExe = Find-Adb }
   if ($Address) { $a = $Address } else {
     $net = @((A devices) -split "`r?`n" | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}:\d+\s+device\s*$' } | ForEach-Object { ($_ -split '\s+')[0] })
     if ($net.Count -eq 1) { Say "[잇기] 이미 이어진 시계를 써요: $($net[0])"; return $net[0] }
@@ -106,7 +106,7 @@ function Check-App($d) {
 }
 
 function Read-Watch($d, $file) {
-  $raw = & $script:ADB -s $d exec-out run-as $PKG cat "files/$file" 2>$null
+  $raw = & $script:AdbExe -s $d exec-out run-as $PKG cat "files/$file" 2>$null
   if ($LASTEXITCODE -ne 0) { return $null }
   return @($raw | ForEach-Object { $_ -split "`n" } | Where-Object { $_ -match '^\d{12,},' } | ForEach-Object { $_.TrimEnd("`r") })
 }
