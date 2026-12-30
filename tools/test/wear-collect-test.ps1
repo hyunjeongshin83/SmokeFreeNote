@@ -19,7 +19,16 @@ if ($gapMax -gt 150) { Write-Host 'FAIL 줄 사이가 비었음'; $fail++ }
 if ($ts.Count -lt 1500) { Write-Host 'FAIL 줄이 너무 적음 (2분 창 + 30초 이상이어야 함)'; $fail++ }
 $hr = Get-ChildItem $out -Filter 'hr-*.csv'
 if (-not $hr) { Write-Host 'FAIL 맥박 파일 없음'; $fail++ }
-& $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode summary -Out $out -Adb "$here\fakeadb.cmd" 2>&1 | Write-Host
+# 다시 시작: 표시(.state)가 기록보다 뒤처져 있어도 같은 줄이 두 번 들어가지 않아야 함 (Codex #154)
+Set-Content -Path (Join-Path $out '.state') -Value '0,0' -Encoding ASCII
+& $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 -Interval 5 -Hours 0.003 2>&1 | Write-Host
+$ts2 = @(); foreach ($f in (Get-ChildItem $out -Filter 'acc-*.csv')) { $ts2 += Get-Content $f.FullName | Where-Object { $_ -match '^\d' } | ForEach-Object { [long]($_ -split ',')[0] } }
+$dup2 = $ts2.Count - @($ts2 | Sort-Object -Unique).Count
+Write-Host "다시 시작 뒤 줄 $($ts2.Count) · 겹친 줄 $dup2"
+if ($dup2 -ne 0) { Write-Host 'FAIL 다시 시작하면 같은 줄이 두 번 들어감'; $fail++ }
+if ($ts2.Count -le $ts.Count) { Write-Host 'FAIL 다시 시작 뒤 새 줄이 없음'; $fail++ }
+# 정리는 adb 없이도 돼야 함 (Codex #154)
+& $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode summary -Out $out -Adb "C:\no\adb.exe" 2>&1 | Write-Host
 $sum = Get-ChildItem $out -Filter 'summary-*.csv'
 if (-not $sum) { Write-Host 'FAIL 정리 파일 없음'; $fail++ } else {
   $lines = Get-Content $sum[0].FullName -Encoding UTF8

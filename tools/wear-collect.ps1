@@ -42,7 +42,7 @@ function Find-Adb {
   }
   Stop-With 'adb 를 찾지 못했어요.' "구글 공식 페이지 https://developer.android.com/tools/releases/platform-tools 에서 Windows 용 SDK Platform-Tools 를 받아 약관을 읽고 동의한 뒤, 압축을 $HOME\platform-tools 에 풀어 주세요. 그다음 이 명령을 다시 실행하세요."
 }
-$script:ADB = Find-Adb
+$script:ADB = $null   # 모으기·설치 때만 찾습니다 (정리는 adb 없이도 됩니다 · Codex #154)
 function A { $o = & $script:ADB @args 2>&1 | Out-String; return $o }
 
 function Dev-Ok($d) { $l = (A devices) -split "`r?`n"; return [bool]($l | Where-Object { $_ -match ('^' + [regex]::Escape($d) + '\s+device\s*$') }) }
@@ -60,6 +60,7 @@ function Ask-Addr($what) {
 }
 
 function Connect-Watch {
+  if (-not $script:ADB) { $script:ADB = Find-Adb }
   if ($Address) { $a = $Address } else {
     $net = @((A devices) -split "`r?`n" | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}:\d+\s+device\s*$' } | ForEach-Object { ($_ -split '\s+')[0] })
     if ($net.Count -eq 1) { Say "[잇기] 이미 이어진 시계를 써요: $($net[0])"; return $net[0] }
@@ -131,11 +132,21 @@ function Append-New($rows, [long]$last, $prefix, $header) {
   return @($n, $max, $first)
 }
 
+function Last-T($prefix) {
+  $f = Get-ChildItem -Path $Out -Filter "$prefix-*.csv" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+  if (-not $f) { return 0L }
+  $l = Get-Content -Path $f.FullName -Tail 5 | Where-Object { $_ -match '^\d{12,},' } | Select-Object -Last 1
+  if (-not $l) { return 0L }
+  return [long]($l.Substring(0, $l.IndexOf(',')))
+}
+
 function Collect {
   $d = Connect-Watch
   Check-App $d
   $la = 0L; $lh = 0L
   if (Test-Path $STATE) { $s = (Get-Content $STATE -Raw).Trim() -split ','; $la = [long]$s[0]; $lh = [long]$s[1] }
+  # 기록 파일의 마지막 시각을 믿습니다 — 덧붙인 뒤 표시를 남기기 전에 멈췄어도 같은 줄이 두 번 들어가지 않게 (Codex #154)
+  $la = [math]::Max($la, (Last-T 'acc')); $lh = [math]::Max($lh, (Last-T 'hr'))
   $end = $null; if ($Hours -gt 0) { $end = (Get-Date).AddHours($Hours) }
   Say "[모으기] $Interval 초마다 시계에서 읽어 $Out 에 덧붙여요. 멈추려면 Ctrl+C. 기록은 이 PC 에만 있어요."
   $fail = 0; $total = 0
@@ -154,6 +165,7 @@ function Collect {
           [IO.File]::AppendAllText($g, "$la,$($r[2]),$([math]::Round(($r[2]-$la)/1000))`n")
         }
         $la = [long]$r[1]
+        Set-Content -Path $STATE -Value "$la,$lh" -Encoding ASCII
         $hr = Read-Watch $d 'test_hr.csv'
         $h = @(0, $lh, 0); if ($hr) { $h = Append-New $hr $lh 'hr' 't,bpm' }
         $lh = [long]$h[1]
