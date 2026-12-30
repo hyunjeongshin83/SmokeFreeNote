@@ -46,11 +46,11 @@ jobs:
       # main 을 그대로 받으면 금주노트 쪽 병합 순서에 따라 이 빌드가 깨집니다
       # (2026-12-21 PR #132: intake.js 가 금주노트 #46 으로 3분 늦게 들어와 복사 단계 실패).
       # 금주노트를 병합할 때마다 아래 ref 를 그 병합 커밋으로 올리는 PR 을 냅니다 (대표님 2026-12-22).
-      # 지금 판: NonAlcoholNote #64 병합 (ef0529c) — 시계와 링을 함께 찰 때 (dualwear.js) · #63 진료·약국 상담용 요약 (visitreport.js) · #62 링·밴드 포함
+      # 지금 판: NonAlcoholNote #65 병합 (8e5641d) — 시계+링 걸음·수면 0 · #64 시계와 링을 함께 찰 때 (dualwear.js) · #63 진료·약국 상담용 요약 (visitreport.js) · #62 링·밴드 포함
       - uses: actions/checkout@v5
         with:
           repository: hyunjeongshin83/NonAlcoholNote
-          ref: ef0529cf2f9d3afe3766fefa83724bd30c88d61a
+          ref: 8e5641d1ed48cea129622402ee063b0b58f679fc
           path: na
           persist-credentials: false
 
