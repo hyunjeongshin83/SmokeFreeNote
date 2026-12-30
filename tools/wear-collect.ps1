@@ -204,7 +204,7 @@ function Summary {
       $rate = ''; $sd = ''; $em = ''; $upr = ''
       if ($o.n -gt 0) {
         $mu = $o.s / $o.n; $v = $o.q / $o.n - $mu*$mu; if ($v -lt 0) { $v = 0 }
-        $rate = ($o.n / 300.0).ToString('0.0', $inv); $sd = [math]::Sqrt($v).ToString('0.00', $inv)
+        $span = ($o.t1 - $o.t0) / 1000.0; if ($span -lt 1) { $span = 1 }; $rate = ($o.n / $span).ToString('0.0', $inv); $sd = [math]::Sqrt($v).ToString('0.00', $inv)
         $em = ($o.e / $o.n).ToString('0', $inv); $upr = ($o.up / $o.n).ToString('0.00', $inv)
       }
       $ha = ''; $hl = ''; $hh = ''; if ($o.hn -gt 0) { $ha = ($o.hs / $o.hn).ToString('0', $inv); $hl = "$($o.lo)"; $hh = "$($o.hi)" }
