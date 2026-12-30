@@ -126,7 +126,7 @@ function Append-New($rows, [long]$last, $prefix, $header) {
   }
   # 쓰기에 실패하면 표시(.state)를 앞으로 옮기지 않고 멈춥니다 — 못 쓴 줄을 건너뛰지 않게 (Codex #154)
   try {
-    foreach ($k in $byDay.Keys) {
+    foreach ($k in ($byDay.Keys | Sort-Object)) {   # 날짜 순서대로 — 자정을 넘긴 묶음에서 뒤 날짜만 쓰이고 앞 날짜가 빠지지 않게 (Codex #154)
       $p = Join-Path $Out "$prefix-$k.csv"
       if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, "$header`n") }
       [IO.File]::AppendAllText($p, (($byDay[$k] -join "`n") + "`n"))
