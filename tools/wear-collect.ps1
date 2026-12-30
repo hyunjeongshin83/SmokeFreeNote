@@ -136,11 +136,21 @@ function Append-New($rows, [long]$last, $prefix, $header) {
 }
 
 function Last-T($prefix) {
-  $f = Get-ChildItem -Path $Out -Filter "$prefix-*.csv" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-  if (-not $f) { return 0L }
-  $l = Get-Content -Path $f.FullName -Tail 5 | Where-Object { $_ -match '^\d{12,},' } | Select-Object -Last 1
-  if (-not $l) { return 0L }
-  return [long]($l.Substring(0, $l.IndexOf(',')))
+  $files = @(Get-ChildItem -Path $Out -Filter "$prefix-*.csv" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+  if ($files.Count -eq 0) { return 0L }
+  # 쓰다 끊겨 줄바꿈 없이 끝난 마지막 줄은 잘라 냅니다 — 시계의 2분 창이 그 줄을 다시 줍니다 (Codex #156)
+  $f = $files[0]
+  $b = [IO.File]::ReadAllBytes($f.FullName)
+  if ($b.Length -gt 0 -and $b[$b.Length - 1] -ne 10) {
+    $i = [Array]::LastIndexOf($b, [byte]10)
+    $fs = [IO.File]::Open($f.FullName, 'Open', 'ReadWrite'); try { $fs.SetLength($i + 1) } finally { $fs.Close() }
+  }
+  # 머리줄만 있는 새 날짜 파일이면 그 앞 날짜 파일에서 찾습니다 (Codex #156)
+  foreach ($f in $files) {
+    $l = Get-Content -Path $f.FullName -Tail 5 | Where-Object { $_ -match '^\d{12,},' } | Select-Object -Last 1
+    if ($l) { return [long]($l.Substring(0, $l.IndexOf(','))) }
+  }
+  return 0L
 }
 
 function Collect {
