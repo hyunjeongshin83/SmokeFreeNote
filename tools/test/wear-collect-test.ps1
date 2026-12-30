@@ -27,6 +27,13 @@ $dup2 = $ts2.Count - @($ts2 | Sort-Object -Unique).Count
 Write-Host "다시 시작 뒤 줄 $($ts2.Count) · 겹친 줄 $dup2"
 if ($dup2 -ne 0) { Write-Host 'FAIL 다시 시작하면 같은 줄이 두 번 들어감'; $fail++ }
 if ($ts2.Count -le $ts.Count) { Write-Host 'FAIL 다시 시작 뒤 새 줄이 없음'; $fail++ }
+# 쓰다 끊긴 마지막 줄(줄바꿈 없음)이 있어도 다시 시작하면 깨진 줄이 없어야 함 (Codex #156)
+$af0 = Get-ChildItem $out -Filter 'acc-*.csv' | Sort-Object Name | Select-Object -Last 1
+[IO.File]::AppendAllText($af0.FullName, '1798000000000,1.2')
+& $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 -Interval 5 -Hours 0.001 2>&1 | Write-Host
+$badl = @(Get-Content $af0.FullName | Where-Object { $_ -notmatch '^(t,ax,ay,az|\d+,-?[\d.]+,-?[\d.]+,-?[\d.]+)$' }).Count
+Write-Host "끊긴 줄 뒤 깨진 줄 $badl"
+if ($badl -ne 0) { Write-Host 'FAIL 끊긴 줄 뒤 깨진 줄이 있음'; $fail++ }
 # 기록 파일이 읽기 전용이면 멈추고, 표시를 앞으로 옮기지 않아야 함 (Codex #154)
 $st0 = (Get-Content (Join-Path $out '.state') -Raw).Trim()
 $af = Get-ChildItem $out -Filter 'acc-*.csv' | Sort-Object Name | Select-Object -Last 1

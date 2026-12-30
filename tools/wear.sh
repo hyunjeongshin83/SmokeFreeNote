@@ -179,6 +179,8 @@ DATA="${WEAR_DATA:-$HOME/wear-data}"
 last_t(){   # $1 acc|hr — 가장 늦은 날짜 파일의 마지막 시각 (덧붙인 뒤 멈췄어도 같은 줄이 두 번 들어가지 않게)
   local f; f=$(ls "$DATA"/"$1"-*.csv 2>/dev/null | sort | tail -1)
   [ -n "$f" ] || { echo 0; return; }
+  # 쓰다 끊겨 줄바꿈 없이 끝난 마지막 줄은 지웁니다 — 시계의 2분 창이 그 줄을 다시 줍니다 (Codex #156)
+  [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && sed -i '$d' "$f"
   tail -5 "$f" | awk -F, '$1 ~ /^[0-9]+$/ {t=$1} END {print (t ? t : 0)}'
 }
 day_of(){ date -d "@$(( $1 / 1000 ))" +%F; }
