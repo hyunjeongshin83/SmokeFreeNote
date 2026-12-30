@@ -37,3 +37,13 @@ test("summary: 평균·최저·최고 (범위 밖 값은 뺌)", () => {
   assert.deepEqual(W.summary([70, 72, 74, 0, 300]), { n: 3, avg: 72, lo: 70, hi: 74 });
   assert.deepEqual(W.summary([]), { n: 0, avg: null, lo: null, hi: null });
 });
+
+test("EVIDENCE: 세 줄 · 출처는 doi 링크 · 판정 말 없음", async () => {
+  const { createRequire } = await import("node:module");
+  const W = createRequire(import.meta.url)("../wearables.js");
+  assert.equal(W.EVIDENCE.length, 3);
+  for (const e of W.EVIDENCE) { assert.ok(e.src.length); for (const s of e.src) assert.match(s[1], /^https:\/\/doi\.org\//); }
+  const h = W.evidenceHtml();
+  assert.match(h, /우리 앱 결과가 아니에요/); assert.match(h, /50~65%/); assert.match(h, /얕은 잠/);
+  assert.ok(!/진단합니다|정상|위험/.test(h));
+});

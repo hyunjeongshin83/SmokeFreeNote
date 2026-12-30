@@ -82,5 +82,24 @@
     return "심박 " + yn(x.hr) + (x.ex ? "(운동 중에만)" : "") + " · 수면 " + yn(x.sleep) + " · 걸음 " + yn(x.steps) +
       " · 안정시 심박 " + yn(x.rest) + " · 심박변이 " + yn(x.hrv) + ".";
   }
-  return { WEAR: WEAR, parseHr: parseHr, summary: summary, what: what, yn: yn };
+  /* 다른 연구진이 실제 기기를 심전도·가슴띠·수면다원검사와 비교한 공개 연구의 요약 (우리 앱 결과가 아님 · 대표님 확인 2026-12-30).
+   * PubMed 에서 초록을 직접 읽은 것만 (2026-12-30). Kinnunen 2020 은 오우라 소속 저자의 연구입니다. 판정하지 않습니다. */
+  var EVIDENCE = [
+    { id: "ring", text: "다른 연구에서 링은 밤에 잰 심박이 심전도와 가깝게 나왔어요. 낮에 움직일 때는 오차가 컸어요.",
+      src: [["Kinnunen 2020 (오우라 소속 저자)", "https://doi.org/10.1088/1361-6579/ab840a"], ["Cao 2022", "https://doi.org/10.2196/27487"], ["Gielen 2026", "https://doi.org/10.2196/85186"]] },
+    { id: "watch", text: "손목 시계는 쉴 때 심박이 기준과 가까웠고, 움직이면 오차가 커졌어요.",
+      src: [["Bent 2020", "https://doi.org/10.1038/s41746-020-0226-6"], ["Gielen 2026", "https://doi.org/10.2196/85186"]] },
+    { id: "sleep", text: "잠든 시간은 비교적 가깝지만, 깊은 잠·얕은 잠 같은 단계는 수면다원검사와 50~65%만 맞았어요.",
+      src: [["Miller 2022", "https://doi.org/10.3390/s22166317"]] }
+  ];
+  function escH(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  /* 두 앱의 링·밴드 목록 아래에 붙이는 같은 글 (출처는 DOI 링크) */
+  function evidenceHtml() {
+    return '<div class="sub" style="margin-top:8px"><b>다른 연구진의 공개 연구 (우리 앱 결과가 아니에요)</b></div><ul style="margin:4px 0 0;padding-left:18px">' +
+      EVIDENCE.map(function (e) {
+        return '<li class="sub" style="margin-bottom:6px">' + escH(e.text) + ' <span style="white-space:nowrap">(' +
+          e.src.map(function (s) { return '<a href="' + escH(s[1]) + '" target="_blank" rel="noopener">' + escH(s[0]) + '</a>'; }).join(", ") + ')</span></li>';
+      }).join("") + '</ul><p class="sub" style="margin-top:4px">값을 보여 줄 뿐 진단하거나 판정하지 않아요. 의료기기로 잰 값이 아니에요.</p>';
+  }
+  return { WEAR: WEAR, EVIDENCE: EVIDENCE, evidenceHtml: evidenceHtml, parseHr: parseHr, summary: summary, what: what, yn: yn };
 });

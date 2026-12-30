@@ -677,6 +677,7 @@ html.big body{zoom:1.18;}
         <li id="wr_row"><span class="st ok">고르기</span><div>심박·수면·걸음을 보내는 링·밴드·시계<small>쓰는 기기를 고르면 그 기기 앱에서 헬스 커넥트로 보내는 방법과, 무엇이 오고 무엇이 안 오는지를 보여 드려요. 여러 개 골라도 돼요. 고른 것은 이 폰에만 남아요. 심박을 읽는 것은 안드로이드 앱에서만 돼요.</small>
           <div class="chips" id="wr_chips" role="group" aria-label="쓰는 링·밴드·시계" style="margin-top:8px"></div>
           <ul class="dev" id="wr_how" style="margin-top:6px"></ul>
+          <div id="wr_ev"></div>
           <p class="disc" style="text-align:left">각 회사 도움말을 2026-12-30 에 다시 확인했어요. 기기마다 「확인한 곳」을 적었고, 확인하지 못한 것은 그렇게 적었어요. 실제 링·밴드로는 시험하지 못했어요. 기기 앱이 바뀌면 메뉴 이름이 다를 수 있어요.</p></div></li>
         <li id="d_health_row" style="display:none"><span class="st ok">앱</span><div>걸음 · 심박 · 수면 · 시계 센서 (Health Connect)<small>안드로이드 앱에서는 폰의 건강 데이터(걸음·심박·수면)와, 시계가 보낸 산소포화도·심박변이·안정시 심박·호흡수를 읽어 화면에 보여 줘요. 시계 센서 값은 허락한 것만 읽고, 숫자만 보여 줘요(진단이 아니에요). 핏빗 같은 밴드도 그 앱(구글 헬스)에서 헬스 커넥트로 심박 공유를 켜 두면 같은 방법으로 읽혀요. 금연노트는 이 값을 서버로 보내지 않아요. 폰의 자동 백업 설정에 따라 앱 기록과 함께 백업될 수 있어요.</small>
           <button class="btn ghost" id="d_health" style="margin-top:8px">건강 데이터 읽기</button><div class="sub" id="d_health_out"></div></div></li>
@@ -729,6 +730,7 @@ html.big body{zoom:1.18;}
     <div class="card full" id="p_watch_card" style="display:none"><div class="sect">시계가 물어본 것</div><p class="sub" id="p_watch" style="margin-top:0"></p></div>
     <div class="card"><div class="sect">어떤 상황에서 당겼나요</div><ol class="rank" id="p_trig"></ol></div>
     <div class="card"><div class="sect">그때 기분은요</div><ol class="rank" id="p_mood"></ol></div>
+    <div class="card full" id="vr_card"></div>
     <div class="card full">
       <div class="row2">
         <button class="btn" id="p_csv">요약 내보내기 (CSV)</button>
@@ -778,6 +780,7 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
 <script src="today.js"></script>
 <script src="trend.js"></script>
 <script src="wearables.js"></script>
+<script src="visitreport.js"></script>
 <script src="healthqr.js"></script>
 <script src="wristgesture.js"></script>
 <script src="watchsense.js"></script>
@@ -1780,6 +1783,27 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
   // 안드로이드 셸 WebView 에는 blob 내려받기를 받는 쪽(DownloadListener·저장 다리)이 없어 파일이 만들어지지 않는다 (PR #34 Codex P1) — 셸에서는 단추를 숨기고 화면으로 보여 준다
   if(window.Native && nativeShare()){ $("p_csv").parentNode.style.display = "none"; $("p_export").style.display = "none"; $("p_note").textContent = "「약사·의사·보건소에 보내기」를 누르면 요약 파일(이름 없음)과 기록 파일을 카카오톡·메일 등에서 직접 골라 보내요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요."; }   // 공유 다리가 있는 셸 (2026-12 셸부터)
   else if(window.Native){ $("p_csv").parentNode.style.display = "none"; $("p_share").style.display = "none"; $("p_share_note").style.display = "none"; $("p_export").style.display = "none"; $("p_note").textContent = "이 화면을 상담 때 그대로 보여 주세요. 파일로 내보내기는 웹(브라우저)에서 할 수 있어요. 이 앱은 기록 도구이며 진단·판정을 하지 않아요."; }
+  // 진료·약국 상담용 요약 (visitreport.js · 대표님 요청 2026-12-30) — 이 기기 안에서 만들고 적은 글은 저장하지 않는다. 누를 때만 인쇄·파일·공유 창
+  (function(){
+    var V = window.VisitReport; if(!V || !$("vr_card")) { if($("vr_card")) $("vr_card").style.display = "none"; return; }
+    function samples(){ var out = [];
+      (st.measures || []).forEach(function(m){ if(!m || m.kind !== "health" || !m.v) return; var v = m.v, src = "헬스 커넥트";
+        // 걸음·수면의 0은 「기록이 없어 0으로 채운 것」일 수 있다 — 새 셸은 stepsOk·sleepN 으로 알려 주고, 그 표시가 없는 옛 기록의 0은 받지 못한 값으로 본다 (#159 Codex)
+        var stepsOk = v.steps > 0 || v.stepsOk === true, sleepOk = v.sleepMin > 0 || v.sleepN > 0;
+        [["hr", v.hrAvg], ["rest", v.restHr], ["hrv", v.hrvAvg], ["steps", stepsOk ? v.steps : null], ["sleep", sleepOk ? v.sleepMin : null], ["spo2", v.spo2Avg]].forEach(function(p){ if(typeof p[1] === "number") out.push({t:m.t, k:p[0], v:p[1], src:src}); }); });
+      return out; }
+    function self(){ var p = proSummary(), rows = p.rows(), slips = rows.filter(function(r){ return r.kind === "피움"; }).length, c = {}, from = Date.now() - 30*864e5;
+      rows.forEach(function(r){ r.trig.forEach(function(k){ c[k] = (c[k] || 0) + 1; }); });
+      var top = Object.keys(c).sort(function(a, b){ return c[b] - c[a]; }).slice(0, 3).map(function(k){ return k + " " + c[k] + "번"; });
+      var out = [["기록 기간 (앱에 적은 전체 기록)", p.days + "일"], ["당긴 순간", p.urge + "건"], ["피운 기록", slips + "건"], ["금연 시작부터", p.dry + "일"]];
+      if(top.length) out.push(["자주 당긴 상황", top.join(" · ")]);
+      var meds = cleanMedlog(st.medlog).filter(function(m){ return m.t >= from; }).sort(function(a, b){ return a.t - b.t; }); if(meds.length) out.push(["최근 30일 적은 금연 약", meds.length + "번 · 가장 최근 " + medLabel(meds[meds.length - 1])]);
+      var co = (st.measures || []).filter(function(m){ return m && m.kind === "co" && typeof m.v === "number" && m.t >= from; }).map(function(m){ return m.v; });
+      if(co.length) out.push(["최근 30일 옮겨 적은 날숨 CO", co.length + "번 · " + Math.min.apply(null, co) + "~" + Math.max.apply(null, co) + " ppm (적은 그대로)"]);
+      var ws = wLoad(), wk = ws && window.WatchSense && window.WatchSense.stats(ws); if(wk && wk.asked) out.push(["시계가 손 움직임을 보고 물은 횟수", wk.asked + "번 (그렇다 " + wk.yes + " · 아니다 " + wk.no + " · 답 없음 " + wk.open + ") · 판정 아님"]);
+      return out; }
+    V.mount({ el: $("vr_card"), app: "금연노트", file: "금연노트", samples: samples, self: self, toast: toast });
+  })();
   var proFrom = null;
   $("p_back").onclick = function(){ show(proFrom || (st.start ? "help" : "start")); };
   Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function(a){ a.addEventListener("click", function(e){ e.preventDefault(); var on = document.querySelector(".view.on"); proFrom = on ? on.id.slice(2) : null; show(a.dataset.go); }); });
@@ -1857,7 +1881,7 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
         return '<li><span class="st '+(x.none ? "no" : "ok")+'">'+(x.none ? "안 됨" : (x.ble ? "잇기" : "켜기"))+'</span><div>'+esc(x.name)+' — '+esc(x.app)+(x.ble ? "" : " 앱")+'<small>'+esc((what ? what + " " : "") + x.how + tail + "." + src)+'</small></div></li>';
       }).join("");
     }
-    draw();
+    draw(); if(typeof W.evidenceHtml === "function") $("wr_ev").innerHTML = W.evidenceHtml();   // 공개 연구 세 줄과 출처 (대표님 확인 2026-12-30)
     window.addEventListener("storage", function(e){ if(e.key === WRKEY) draw(); });
   })();
   // 표준 블루투스 심박 센서 (2026-12-30 · 대표님 「링 연결도 넣어주시고 시판 밴드도」) — 앱 셸에서만 (하드웨어 센싱은 앱만 · 대표님 2026-12-21).
@@ -1904,6 +1928,8 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
       if(!r || r.error){ $("d_health_out").textContent = r && r.error==="denied" ? "권한을 허락하지 않아 읽지 않았어요." : "읽지 못했어요."; return; }
       var hv = {steps:r.steps||0, hrAvg:r.hrAvg==null?null:r.hrAvg, hrN:r.hrN||0, sleepMin:r.sleepMin||0};
       ["spo2Avg","spo2N","hrvAvg","hrvN","restHr","respAvg"].forEach(function(k){ if(r[k]!=null && typeof r[k]==="number" && isFinite(r[k])) hv[k] = r[k]; });
+      if(typeof r.stepsOk === "boolean") hv.stepsOk = r.stepsOk;   // 걸음 기록이 있었는지 — 없던 날의 0은 상담용 요약에서 「잰 값」으로 세지 않는다 (#159 Codex)
+      if(typeof r.sleepN === "number" && isFinite(r.sleepN)) hv.sleepN = r.sleepN;
       st.measures.unshift({t:Date.now(), kind:"health", v:hv}); var saved = save();
       if(!saved) st.measures.shift(); else fetchWins(true);   // 피운 기록 앞뒤 30분 심박도 같이 (셸에 readHrWindows 가 있을 때만)
       $("d_health_out").textContent = "걸음 "+(r.steps||0)+" · 심박 "+(r.hrAvg==null?"—":r.hrAvg+" bpm")+" · 수면 "+Math.round((r.sleepMin||0)/60*10)/10+"시간"+watchPart(hv)+(saved?" — 이 폰에 저장했어요":" — 저장 공간이 부족해 저장하지 못했어요");
