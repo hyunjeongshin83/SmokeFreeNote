@@ -527,6 +527,7 @@ html.big body{zoom:1.18;}
       <div class="sect">언제 많이 당기나</div>
       <div class="bars" id="st_hours" style="height:90px"></div>
       <p class="disc" style="text-align:left" id="st_hours_note"></p>
+      <div id="st_sug" hidden><button class="btn ghost" type="button" id="st_sug_btn"></button><p class="disc" style="text-align:left" id="st_sug_note"></p></div>
     </div>
     <div class="card">
       <div class="sect">자주 당기는 상황</div>
@@ -1561,6 +1562,7 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
 
   // 통계 — 기기 센싱 대신 시각·상황 패턴으로 나만의 위험 순간을 보여 줌
   var BANDS = [["새벽",0,5],["아침",6,9],["낮",10,13],["오후",14,17],["저녁",18,21],["밤",22,23]];
+  var SUG_MIN = 10, sugTime = "", sugPending = "";   // 기록이 SUG_MIN 건 넘어야 제안을 보입니다 (VN-332-2)
   function fmtD(t){ var d=new Date(t); return (d.getMonth()+1)+"/"+d.getDate(); }
   function renderStats(){
     var now = Date.now(), day0 = new Date(); day0.setHours(0,0,0,0);
@@ -1586,6 +1588,14 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     var bm = Math.max(1, Math.max.apply(null, bands)), top = bands.indexOf(Math.max.apply(null, bands));
     $("st_hours").innerHTML = BANDS.map(function(b,i){ return '<div class="b"><b>'+(bands[i]||"")+'</b><i style="height:'+(bands[i]/bm*100)+'%"></i><span>'+b[0]+'</span></div>'; }).join("");
     $("st_hours_note").textContent = counted ? BANDS[top][0]+" 시간대에 가장 많이 당겼어요. 그 시간엔 미리 물 한 잔, 껌 하나를 준비해 두세요." : "기록이 쌓이면 시간대별로 보여 드려요.";
+    // 가장 많이 당기는 시간대 30분 앞으로 저녁 알림 시각을 「채워 주기만」 한다 — 저장은 본인이 도움 탭에서 (VaccineNote-Park#332 VN-332-2)
+    var sug = $("st_sug");
+    if(counted >= SUG_MIN){
+      var sm = (BANDS[top][1]*60 - 30 + 1440) % 1440; sugTime = ("0"+Math.floor(sm/60)).slice(-2)+":"+("0"+sm%60).slice(-2);
+      $("st_sug_btn").textContent = "저녁 알림 시각을 "+sugTime+"(으)로 채우기";
+      $("st_sug_note").textContent = quiet(sm) ? "그 시각은 조용한 시간("+st.notif.q1+"–"+st.notif.q2+") 안이라 울리지 않아요. 도움 탭에서 시각이나 조용한 시간을 바꿀 수 있어요." : "누르면 도움 탭의 저녁 칸만 채워 줘요. 「알림 설정 저장」을 눌러야 적용돼요.";
+      sug.hidden = false;
+    } else { sugTime = ""; sug.hidden = true; }
     function rank(el, obj, empty){
       var ks = Object.keys(obj).sort(function(a,b){ return obj[b]-obj[a]; }).slice(0,5), m = ks.length ? obj[ks[0]] : 1;
       $(el).innerHTML = ks.length ? ks.map(function(k,i){ return '<li><span class="n">'+(i+1)+'</span><span style="min-width:96px">'+esc(k)+'</span><div class="bar"><i style="width:'+(obj[k]/m*100)+'%"></i></div><span class="c">'+obj[k]+'번</span></li>'; }).join("") : '<li style="color:var(--d3)">'+empty+'</li>';
@@ -2027,7 +2037,9 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     var R = window.Research; if(!R || !confirm(R.config().lab ? "연구실로 보낸 내 자료를 지워 달라고 요청할까요? 이 기기의 기록은 그대로예요. 연구 참여도 꺼져요." : "내 Drive 의 연구 파일을 지울까요? 이 기기의 기록은 그대로예요. 연구 참여도 꺼져요.")) return;
     R.deleteRemote().then(function(r){ R.disable(); toast(r.ok ? (R.config().lab ? "보낸 자료를 지우고 연구 참여를 껐어요" : "Drive 파일을 지우고 연구 참여를 껐어요") : "지우지 못했어요. 연구 참여는 꺼 두었어요. " + (R.config().lab ? "연구실에 직접 지워 달라고 요청할 수 있어요" : "Drive 에서 직접 지울 수 있어요")); renderResearch(); });   // deleteRemote 가 먼저 참여를 끈다 — 실패해도 꺼진 채. 끝난 뒤 한 번 더 끄는 것은 안전장치(옛 research.js 가 캐시에 남아 섞여도 꺼지게)
   };
-  function renderNotif(){ $("n_on").checked = !!st.notif.on; $("n_am").value = st.notif.am; $("n_pm").value = st.notif.pm; $("n_q1").value = st.notif.q1; $("n_q2").value = st.notif.q2; }
+  $("st_sug_btn").onclick = function(){ if(!sugTime) return; sugPending = sugTime; show("help"); };
+  function renderNotif(){ $("n_on").checked = !!st.notif.on; $("n_am").value = st.notif.am; $("n_pm").value = st.notif.pm; $("n_q1").value = st.notif.q1; $("n_q2").value = st.notif.q2;
+    if(sugPending){ $("n_pm").value = sugPending; toast("저녁 알림 칸을 "+sugPending+"(으)로 채웠어요. 「알림 설정 저장」을 눌러야 적용돼요"); sugPending = ""; } }
   $("n_on").onchange = function(){
     if(!$("n_on").checked) return;
     if(!("Notification" in window)){ $("n_on").checked=false; return toast("이 기기에서는 알림을 지원하지 않아요"); }
