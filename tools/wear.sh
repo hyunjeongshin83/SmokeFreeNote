@@ -215,7 +215,9 @@ run_collect(){
     || stop "시계 앱이 모으고 있지 않아요." "시계에서 금연·금주노트 앱을 열고 「켜기」를 누른 뒤 wear collect 를 다시 해 주세요."
   la=$(last_t acc); lh=$(last_t hr)
   command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
-  trap 'command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock; say ""; say "[끝] 이번에 손 움직임 $total 줄을 모았어요. 정리: wear summary"; exit 0' INT TERM
+  # 어떻게 끝나든(Ctrl+C · 쓰기 실패로 멈춤) Termux 를 깨워 둔 것을 풉니다 (Codex #156)
+  trap 'command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock' EXIT
+  trap 'say ""; say "[끝] 이번에 손 움직임 $total 줄을 모았어요. 정리: wear summary"; exit 0' INT TERM
   tmp=$(mktemp); tmh=$(mktemp)
   say "[모으기] ${iv}초마다 시계에서 읽어 $DATA 에 덧붙여요. 화면이 꺼져도 돌도록 Termux 를 깨어 있게 했어요. 멈추려면 Ctrl+C."
   say "         기록은 이 휴대폰에만 있어요. 숫자만 모으고 판정하지 않아요."
@@ -245,11 +247,10 @@ run_collect(){
 run_summary(){
   local f day off out
   ls "$DATA"/acc-*.csv >/dev/null 2>&1 || stop "$DATA 에 모은 기록이 없어요." "먼저 wear collect 를 돌려 주세요."
-  off=$(date +%z | awk '{s=substr($0,1,1); h=substr($0,2,2)+0; m=substr($0,4,2)+0; print (s=="-"?-1:1)*(h*3600+m*60)}')
   for f in $(ls "$DATA"/acc-*.csv | sort); do
     day=$(basename "$f" .csv); day=${day#acc-}; out="$DATA/summary-$day.csv"
-    awk -F, -v off="$off" -v hf="$DATA/hr-$day.csv" '
-      function lab(k,  m){ m=int(((k*300)+off)%86400/60); return sprintf("%02d:%02d", int(m/60), m%60) }
+    awk -F, -v hf="$DATA/hr-$day.csv" '
+      function lab(k,  c, v){ c="date -d @" (k*300) " +%H:%M"; c | getline v; close(c); return v }   # 그 시각의 시간대로 (서머타임·여행 · Codex #156)
       BEGIN { while ((getline l < hf) > 0) { split(l, p, ","); if (p[1] !~ /^[0-9]+$/) continue; k=int(p[1]/300000); hn[k]++; hs[k]+=p[2]; if(!(k in lo)||p[2]<lo[k]) lo[k]=p[2]; if(p[2]>hi[k]) hi[k]=p[2]; seen[k]=1 } }
       $1 ~ /^[0-9]+$/ { k=int($1/300000); seen[k]=1; n[k]++; m=sqrt($2*$2+$3*$3+$4*$4); s[k]+=m; q[k]+=m*m
         e=atan2(($2<0?-$2:$2), sqrt($3*$3+$4*$4))*57.2958; es[k]+=e; if(e>=60) up[k]++
