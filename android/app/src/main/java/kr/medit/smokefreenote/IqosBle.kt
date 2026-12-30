@@ -38,7 +38,14 @@ import java.util.UUID
  * 위치는 쓰지 않습니다 (Android 12 이상 BLUETOOTH_SCAN 은 neverForLocation. 11 이하는 OS 가 블루투스 찾기에 위치 권한을 요구합니다).
  */
 @SuppressLint("MissingPermission")   // 권한은 MainActivity 가 connect() 전에 확인합니다
-class IqosBle(private val context: Context, private val emit: (String, String) -> Unit) {
+class IqosBle(
+    private val context: Context,
+    /* 2026-12-30 표준 블루투스 심박 센서(Heart Rate Service)에도 같은 코드를 씁니다 — 서비스·특성·이름만 바꿔 넣습니다 (HR_SVC · HR_MEAS) */
+    private val svc: UUID = CORE,
+    private val chrU: UUID = SCP,
+    private val namePrefix: String? = "IQOS",
+    private val emit: (String, String) -> Unit,
+) {
 
     companion object {
         val CORE: UUID = UUID.fromString("daebb240-b041-11e4-9e45-0002a5d5c51b")
@@ -46,6 +53,9 @@ class IqosBle(private val context: Context, private val emit: (String, String) -
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         val CMD_TELEMETRY = byteArrayOf(0x00, 0xC9.toByte(), 0x10, 0x02, 0x01, 0x01, 0x75, 0xD6.toByte())
         const val SCAN_MS = 15_000L
+        /* 블루투스 SIG Heart Rate Service 1.0 — 심박 측정값(알림). 해석은 웹 화면의 wearables.js(parseHr)가 합니다 */
+        val HR_SVC: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
+        val HR_MEAS: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -73,8 +83,8 @@ class IqosBle(private val context: Context, private val emit: (String, String) -
                 if (scanCb !== this) return
                 val rec = r.scanRecord
                 val name = rec?.deviceName ?: try { r.device.name } catch (_: SecurityException) { null }
-                val hasCore = rec?.serviceUuids?.any { it.uuid == CORE } == true
-                if (!hasCore && name?.startsWith("IQOS", ignoreCase = true) != true) return
+                val hasCore = rec?.serviceUuids?.any { it.uuid == svc } == true
+                if (!hasCore && (namePrefix == null || name?.startsWith(namePrefix, ignoreCase = true) != true)) return
                 stopScan()
                 gatt = try {
                     r.device.connectGatt(context, false, gattCb, BluetoothDevice.TRANSPORT_LE)
@@ -163,7 +173,7 @@ class IqosBle(private val context: Context, private val emit: (String, String) -
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             main.post {
                 if (g !== gatt) return@post
-                val c = g.getService(CORE)?.getCharacteristic(SCP)
+                val c = g.getService(svc)?.getCharacteristic(chrU)
                 if (status != BluetoothGatt.GATT_SUCCESS || c == null) { fail(g, "service"); return@post }
                 chr = c
                 val on = try { g.setCharacteristicNotification(c, true) } catch (_: Exception) { false }
@@ -191,14 +201,14 @@ class IqosBle(private val context: Context, private val emit: (String, String) -
 
         /* 쓰기가 끝난 결과 — 기기가 명령을 거절하면 웹 화면에 알려 다음 읽기를 막지 않게 합니다 (#130 Codex) */
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-            main.post { if (g === gatt && characteristic.uuid == SCP) emit("written", if (status == BluetoothGatt.GATT_SUCCESS) "ok" else "fail") }
+            main.post { if (g === gatt && characteristic.uuid == chrU) emit("written", if (status == BluetoothGatt.GATT_SUCCESS) "ok" else "fail") }
         }
 
         /* Android 13 이상에서도 새 콜백의 기본 구현이 이 옛 콜백을 부릅니다 — 이것 하나만 받아 두 번 오지 않게 합니다 */
         @Deprecated("Deprecated in Java")
         @Suppress("OVERRIDE_DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            if (characteristic.uuid != SCP) return
+            if (characteristic.uuid != chrU) return
             val bytes = characteristic.value ?: return
             if (bytes.size > 64) return
             val hex = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
