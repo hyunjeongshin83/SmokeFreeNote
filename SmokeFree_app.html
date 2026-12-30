@@ -1870,7 +1870,9 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     function show(){ var m = W.summary(xs); $("d_hr_out").textContent = !m.n ? "센서를 찾는 중이에요…" : "지금 " + xs[xs.length-1] + "회/분 · " + m.n + "번 잼 · 평균 " + m.avg + " (가장 낮음 " + m.lo + " · 가장 높음 " + m.hi + ")"; }
     function end(t){ on = false; $("d_hr").style.display = ""; $("d_hr_stop").style.display = "none"; if(t) $("d_hr_out").textContent = t; }
     window.__hrNative = function(ev, v){
-      if(ev === "value"){ var r = W.parseHr(v); if(!r || !on) return; xs.push(r.bpm); if(xs.length > 3600) xs.shift(); show(); }
+      if(ev === "value"){ var r = W.parseHr(v); if(!r || !on) return;
+        if(r.contact === false){ $("d_hr_out").textContent = "센서가 피부에 닿지 않았다고 알려 와요. 이 값은 빼요."; return; }   // 닿지 않은 값은 넣지 않습니다 (Codex #157)
+        xs.push(r.bpm); if(xs.length > 3600) xs.shift(); show(); }
       else if(ev === "ready"){ $("d_hr_out").textContent = "이었어요. 숫자가 올 때까지 잠깐 기다려요…"; }
       else if(ev === "link"){ var m = W.summary(xs); end(m.n ? "끊었어요. " + m.n + "번 잼 · 평균 " + m.avg + "회/분 (저장하지 않았어요)" : "끊었어요."); }
       else if(ev === "error"){ end(MSG[v] || "잇지 못했어요"); }
