@@ -137,6 +137,13 @@ html{scroll-padding-top:calc(var(--header-h) + 8px);scroll-padding-bottom:calc(v
 .log{list-style:none;}
 .log li{display:flex;gap:10px;align-items:flex-start;padding:12px 2px;border-bottom:1px solid var(--line);}
 .log li:last-child{border-bottom:none;}
+/* 꼭 골라야 하는 칸을 비웠을 때 그 칸 바로 위의 안내 · 방금 지운 기록 되돌리기 (UX 리서치 2026-12-30 · docs/DESIGN.md)
+   새 색 없음: 글자 --ink · 바탕 --danger-bg · 왼쪽 띠 --coral 은 꾸밈(뜻은 글자가 전함) — 대비 수치는 DESIGN.md */
+.fld-err{margin:0 0 7px;padding:8px 12px;border-radius:12px;background:var(--danger-bg);color:var(--ink);border-left:4px solid var(--coral);font-size:0.9375rem;font-weight:700;line-height:1.4;word-break:keep-all;}
+.undo{display:flex;gap:10px;align-items:center;justify-content:space-between;}
+.undo.on{padding:8px 2px 10px;border-bottom:1px solid var(--line);}
+.undo .btn[hidden]{display:none;}   /* .btn 의 display:flex 가 hidden 을 덮지 않게 */
+.undo span{font-size:0.9375rem;color:var(--ink);font-weight:700;line-height:1.4;word-break:keep-all;}
 .log .lv{min-width:38px;text-align:center;font-weight:900;font-size:0.8125rem;border-radius:12px;padding:4px 0;background:var(--g0);color:var(--g6);}
 .log .lv.hi{background:var(--danger-bg);color:var(--ink);}
 .log .body{flex:1;font-size:0.9375rem;color:var(--ink);line-height:1.4;}
@@ -475,7 +482,7 @@ html.big body{zoom:1.18;}
       <button class="btn ghost" id="ph_more" type="button" style="display:none;margin-top:8px">더 보기</button>
     </div>
     <div><div class="sect">최근 기록</div>
-    <div class="card" style="padding:6px 16px"><ul class="log" id="l_list"></ul></div></div>
+    <div class="card" style="padding:6px 16px"><div class="undo" id="l_undo"><span id="l_undo_t" role="status"></span><button type="button" class="btn ghost sm" id="l_undo_b" hidden>되돌리기</button></div><ul class="log" id="l_list"></ul></div></div>
   </section>
 
   <!-- ③-2 통계 -->
@@ -943,6 +950,7 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     if(v==="start") $("st_go").textContent = st.start ? "메인으로" : "시작하기";
     noStartCard(v);
     if(v==="health"){ renderTimeline(); renderHq(); }   // 백업을 불러오거나 다른 탭이 바꾼 검진 값도 화면에 맞춘다
+    if(v!=="log" && undoDel){ undoDel = null; undoShow(); }   // 기록 화면을 떠나면 「되돌리기」를 닫는다
     if(v!=="log" && logAt) wLeaveLog();   // 시계가 본 시각은 이번 기록 화면에서만 쓴다   // 시계가 본 시각은 이번 기록 화면에서만 쓴다
     if(v==="log"){ renderLogs(); renderMedia(); tDateSync(); $("l_hnb").hidden = st.kind !== "hnb"; }
     if(v==="help"){ renderProfile(); renderNotif(); renderDevices(); renderResearch(); renderCoachHistory(); }
@@ -1169,7 +1177,18 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
   $("l_n").addEventListener("input", slipUi);
   // 메인 「방금 한 개비 피웠어요」 — 기록 화면을 「피웠어요 · 1개비 · 지금」으로 채워 연다. 세기·기분만 고르면 저장
   $("h_smoked").onclick = function(){ show("log"); resetForm(); $("l_slip").checked = true; $("l_n").value = "1"; slipUi(); try{ $("l_lv").scrollIntoView({block:"start"}); }catch(e){} toast("얼마나 당겼는지와 기분만 골라 주세요"); };
-  function resetForm(){ pick={lv:null,mood:null,trig:[],cope:[],when:0}; chips("l_lv",LV,false,"lv"); chips("l_mood",MOOD,false,"mood"); chips("l_trig",TRIG,true,"trig"); chips("l_cope",COPE,true,"cope"); ["l_slip","l_other","l_avail"].forEach(function(i){ $(i).checked=false; }); whenChips(); $("l_when_f").hidden = false; slipUi(); }
+  function resetForm(){ pick={lv:null,mood:null,trig:[],cope:[],when:0}; chips("l_lv",LV,false,"lv"); chips("l_mood",MOOD,false,"mood"); chips("l_trig",TRIG,true,"trig"); chips("l_cope",COPE,true,"cope"); ["l_slip","l_other","l_avail"].forEach(function(i){ $(i).checked=false; }); whenChips(); $("l_when_f").hidden = false; slipUi(); clearPick("l_lv"); clearPick("l_mood"); }
+  // 꼭 골라야 하는 칸(세기·기분)을 비우고 저장하면: 아래쪽 토스트만이 아니라 그 칸 바로 위에 글로 알리고 그 칸의 첫 단추로 초점을 옮긴다
+  // (WCAG 2.2 SC 3.3.1 「오류 항목을 글로 알림」 · GOV.UK 오류 메시지 「입력칸 옆에, 무엇이 왜 · 어떻게 고치는지」 — docs/DESIGN.md 「UX 리서치 반영 2026-12-30」)
+  function needPick(gid, msg){
+    var g = $(gid); if(!g) return toast(msg);
+    var e = $(gid+"_err");
+    if(!e){ e = document.createElement("p"); e.id = gid+"_err"; e.className = "fld-err"; e.setAttribute("role", "alert"); g.parentNode.insertBefore(e, g); g.addEventListener("click", function(){ clearPick(gid); }); }
+    e.textContent = msg; e.hidden = false; g.setAttribute("aria-describedby", e.id);
+    try{ g.scrollIntoView({block:"center"}); }catch(x){}
+    var f = g.querySelector("button"); if(f){ try{ f.focus({preventScroll:true}); }catch(x){ f.focus(); } }
+  }
+  function clearPick(gid){ var e = $(gid+"_err"), g = $(gid); if(e) e.hidden = true; if(g) g.removeAttribute("aria-describedby"); }
   // 기록 직후 대처 문구 — 무작위 대신 기록한 상황 → 시간대 순으로 TIPS 안에서 고름 (VaccineNote-Park#79 VN-79-4, Smart-T 상황 맞춤)
   // TIPS 번호: 0 찬물 · 1 호흡 · 2 걷기(자리 옮기기) · 3 양치질 · 4 금연 이유 · 5 전화
   var TIP_BY_TRIG = {"식사 후":3, "커피·술":2, "스트레스":1, "지루함":2, "아침 기상":0};
@@ -1212,8 +1231,8 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
   var sosFrom = null;   // 대처법 카드에서 5분 버티기로 넘어온 기록의 시각 (VN-91-1)
   $("l_tip_sos").onclick = function(){ $("l_tip").classList.remove("on"); var rec = (tipRec && st.logs.indexOf(tipRec) >= 0) ? tipRec : null; if(rec){ rec.sos = true; sosFrom = rec.t; save(); } $("h_sos").onclick(); };
   $("l_save").onclick = function(){
-    if(!pick.lv) return toast("얼마나 당겼는지 골라 주세요");
-    if(!pick.mood) return toast("그때 기분을 골라 주세요");
+    if(!pick.lv) return needPick("l_lv", "얼마나 당겼는지 약함·보통·강함 중에 골라 주세요");
+    if(!pick.mood) return needPick("l_mood", "그때 기분을 좋음·보통·나쁨 중에 골라 주세요");
     if(logWid){ var wsNow = wLoad(), wIt = null; if(wsNow) wsNow.items.forEach(function(x){ if(x.id === logWid) wIt = x; }); if(!wIt || wIt.ans){ wLeaveLog(); renderWatch(); toast("이 시계 물음은 다른 화면에서 이미 답했어요"); return; } }   /* 다른 탭이 먼저 저장했으면 같은 일을 두 번 적지 않는다 (Codex) */
     if(logAt && logSim){ wAnswerId(logWid, "yes"); wLeaveLog(); renderWatch(); toast("가상 시계 시험이라 기록에는 남기지 않았어요"); return; }   // 시험 답이 통계·상담 파일·연구 파일에 섞이지 않게
     var now0 = Date.now(), wv = (!logAt && WHEN[pick.when]) ? WHEN[pick.when][1] : 0, tw = logAt || (wv < 0 ? whenTime(now0) : now0 - wv*60000), ago = logAt ? 0 : (now0 - tw > 0 ? 1 : 0);
@@ -1224,19 +1243,43 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     else st.logs.unshift(r);
     if(logWid && !save()){ var k = st.logs.indexOf(r); if(k >= 0) st.logs.splice(k, 1); toast("기록을 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요"); return; }   /* 기록이 남지 않았으면 물음을 소모하지 않고 칸도 그대로 둔다 (Codex) */
     if(!logWid) save(); if(logWid){ var wa = r.slip ? "yes" : "no"; if(!wAnswerId(logWid, wa)) wOwed[logWid] = wa;   /* 「결국 피웠어요」를 끄고 저장했으면 「아니에요」로 */ logAt = null; logSim = false; logWid = null; $("l_at").hidden = true; renderWatch(); }   // 기록이 남은 뒤에야 물음에 「피웠어요」로 답한 것으로
+    undoDel = null; undoShow();   // 새 기록을 남기면 방금 지운 기록의 「되돌리기」는 닫는다 (목록 순서가 바뀌어 헷갈리지 않게)
     resetForm(); renderLogs(); afterLog(r); toast("기록했어요");
   };
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
   function renderLogs(){
-    if(!st.logs.length){ $("l_list").innerHTML = '<li style="border:none"><div class="empty" style="width:100%">아직 기록이 없어요</div></li>'; return; }
+    if(!st.logs.length){ $("l_list").innerHTML = '<li style="border:none"><div class="empty" style="width:100%">아직 기록이 없어요. 위에서 세기·기분을 고르고 「기록하기」를 누르면 여기에 쌓여요.</div></li>'; return; }
     $("l_list").innerHTML = st.logs.slice(0,50).map(function(r,i){
       var d = new Date(r.t);
       var ctx = (r.trig||[]).slice(); if(r.other) ctx.push("옆에 흡연자"); if(r.avail) ctx.push("담배 있음");
       var body = (ctx.length? ctx.join(", ") : "상황 미입력") + (r.mood? " · 기분 "+r.mood : "") + ((r.cope||[]).length? " → "+r.cope.join(", ") : "") + (r.slip? " · 피움"+(typeof r.n === "number" && isFinite(r.n) ? " "+r.n+unitOf(r.nk) : "") : "");
-      return '<li><span class="lv'+(r.lv==="강함"?" hi":"")+'">'+esc(r.lv)+'</span><div class="body">'+esc(body)+'<div class="meta">'+(d.getMonth()+1)+'/'+d.getDate()+' '+d.toTimeString().slice(0,5)+(r.rt ? ' · 나중에 적음' : '')+'</div></div><button class="del" data-i="'+i+'" aria-label="삭제">×</button></li>';
+      return '<li><span class="lv'+(r.lv==="강함"?" hi":"")+'">'+esc(r.lv)+'</span><div class="body">'+esc(body)+'<div class="meta">'+(d.getMonth()+1)+'/'+d.getDate()+' '+d.toTimeString().slice(0,5)+(r.rt ? ' · 나중에 적음' : '')+'</div></div><button class="del" data-i="'+i+'" aria-label="'+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+d.toTimeString().slice(0,5)+' 기록 지우기">×</button></li>';
     }).join("");
-    $("l_list").querySelectorAll(".del").forEach(function(b){ b.onclick=function(){ st.logs.splice(+b.dataset.i,1); save(); renderLogs(); }; });
+    $("l_list").querySelectorAll(".del").forEach(function(b){ b.onclick=function(){
+      var i = +b.dataset.i, rec = st.logs[i]; if(!rec) return;
+      st.logs.splice(i,1);
+      if(!save()){ st.logs.splice(i,0,rec); toast("지우지 못했어요. 저장 공간을 확인해 주세요"); return; }   // 저장이 안 됐으면 화면에서도 지우지 않는다
+      undoDel = rec; renderLogs(); undoShow(); $("l_undo_b").focus();   // 지운 단추가 사라져도 초점이 길을 잃지 않게 「되돌리기」로
+    }; });
   }
+  // 방금 지운 기록 1건 「되돌리기」 — 확인 창 대신 (NN/g 「Confirmation Dialogs」: 일상적인 동작에 확인을 자꾸 물으면 습관처럼 눌러 보호가 안 되고, 되돌리기를 주는 편이 낫다)
+  // 다른 기록을 남기거나 기록 화면을 떠나면 닫힌다. 저장 형식은 그대로 (지운 기록을 같은 모양 그대로 시각 순 제자리에 다시 넣음)
+  var undoDel = null;
+  function undoShow(){
+    var on = !!undoDel, d = on ? new Date(undoDel.t) : null;
+    $("l_undo").classList.toggle("on", on); $("l_undo_b").hidden = !on;
+    $("l_undo_t").textContent = on ? (d.getMonth()+1)+"/"+d.getDate()+" "+d.toTimeString().slice(0,5)+" 기록을 지웠어요" : "";
+  }
+  $("l_undo_b").onclick = function(){
+    var r = undoDel; if(!r) return;
+    var rk = itemKey(r);
+    if(st.logs.some(function(x){ return itemKey(x) === rk; })){ undoDel = null; renderLogs(); undoShow(); toast("이미 되돌려진 기록이에요"); return; }   // 다른 탭이 먼저 되돌려 이미 받아 왔으면 두 번 넣지 않는다
+    var ix = 0; while(ix < st.logs.length && st.logs[ix].t > r.t) ix++;
+    st.logs.splice(ix, 0, r);
+    if(!save()){ var k = st.logs.indexOf(r); if(k >= 0) st.logs.splice(k, 1); toast("되돌리지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요"); return; }
+    undoDel = null; renderLogs(); undoShow(); toast("기록을 되돌렸어요");
+    var k2 = st.logs.indexOf(r), back = k2 >= 0 ? $("l_list").querySelector('.del[data-i="'+k2+'"]') : null; if(back) back.focus();
+  };
 
   // 흡연 욕구 SOS
   var sosTimer = null;
