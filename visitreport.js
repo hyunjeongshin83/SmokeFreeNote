@@ -7,6 +7,7 @@
  * 문진 질문은 공개 자료에서 가져온 물음을 쉬운 말로 옮긴 것이고 점수를 매기지 않습니다 (AUDIT 같은 선별 점수 없음). 출처는 QSRC.
  *
  * summarize(samples, now, days)  samples [{t(ms), k, v, src}] → 값별·기기별 줄 [{k, label, unit, src, n, daysWith, days, avg, lo, hi}]
+ *     기간은 오늘을 포함한 days 일(첫날 0시부터). 헬스 커넥트 값은 하루에 마지막으로 읽은 한 번만, 1분 잰 맥박은 모두 셉니다.
  *     k: hr 심박 · rest 안정시 심박 · hrv 심박 변이(ms) · steps 걸음 · sleep 수면(분) · spo2 산소포화도(%) · pulse 맥박(1분 잰 것)
  * html(o)  인쇄·파일용 레포트 한 장(HTML 문서 글자). o = { app, title, now, days, device[], missing[], self[[label, value]], answers{id: 글}, pick{device, self, med, pharm}, sample }
  */
@@ -65,15 +66,20 @@
     if (k === "spo2") return v >= 50 && v <= 100;
     return false;
   }
+  function firstDay(now, days) { var d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (days - 1)); return d.getTime(); }
   function dayKey(t) { var d = new Date(t); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
   function summarize(samples, now, days) {
     days = days || 30; now = num(now) ? now : Date.now();
-    var from = now - days * 864e5, g = {};
+    var from = firstDay(now, days), g = {};   // 표에 적는 기간(첫날 0시~지금)과 같게 (Codex #159·#63)
     (samples || []).forEach(function (s) {
       if (!s || !KIND[s.k] || !num(s.t) || s.t < from || s.t > now + 6e4 || !ok(s.k, s.v)) return;
-      var src = String(s.src || "기기").slice(0, 60), key = s.k + "|" + src;
-      (g[key] = g[key] || { k: s.k, src: src, xs: [], ds: {} }).xs.push(s.v); g[key].ds[dayKey(s.t)] = 1;
+      var src = String(s.src || "기기").slice(0, 60), key = s.k + "|" + src, r = g[key] = g[key] || { k: s.k, src: src, xs: [], ds: {} }, d = dayKey(s.t);
+      // 헬스 커넥트 값은 「읽은 때」의 요약(걸음은 지난 24시간 합 등)이라 하루에 여러 번 읽어도 그날의 마지막 한 번만 씁니다 (Codex #159).
+      // 1분 잰 맥박(pulse)은 잴 때마다 따로 센 값이라 모두 씁니다.
+      if (s.k === "pulse") { r.xs.push(s.v); r.ds[d] = 1; }
+      else if (!r.ds[d] || s.t >= r.ds[d].t) r.ds[d] = { t: s.t, v: s.v };
     });
+    Object.keys(g).forEach(function (key) { var r = g[key]; if (r.k !== "pulse") r.xs = Object.keys(r.ds).map(function (d) { return r.ds[d].v; }); });
     return Object.keys(g).map(function (key) {
       var r = g[key], lo = Infinity, hi = -Infinity, sum = 0;
       r.xs.forEach(function (x) { sum += x; if (x < lo) lo = x; if (x > hi) hi = x; });
@@ -110,15 +116,15 @@
       "@media print{body{padding:0}.sample{-webkit-print-color-adjust:exact}}</style></head><body>");
     if (o.sample) h.push('<div class="sample">견본 · 가상 기록</div><p class="sub" style="text-align:center">아래 숫자는 시험용으로 지어낸 값이에요. 실제 사람의 기록이 아니에요.</p>');
     h.push("<h1>" + esc(o.title || "진료·약국 상담용 기록 요약") + "</h1>");
-    h.push('<p class="sub">만든 날 ' + fmtD(now) + " · 기간 " + fmtD(now - (days - 1) * 864e5) + " ~ " + fmtD(now) + " (" + days + "일) · " + esc(o.app || "") + " · 이름·연락처는 넣지 않았어요</p>");
+    h.push('<p class="sub">만든 날 ' + fmtD(now) + " · 기간 " + fmtD(firstDay(now, days)) + " ~ " + fmtD(now) + " (" + days + "일) · " + esc(o.app || "") + " · 이름·연락처는 넣지 않았어요</p>");
     h.push('<div class="disc">' + esc(DISC) + "</div>");
     if (pick.device) {
       h.push("<h2>1. 기기로 잰 값</h2>");
       if (dev.length) {
         h.push('<table><thead><tr><th>값</th><th>보낸 곳</th><th>값이 있는 날</th><th>평균 (최저~최고)</th><th>알아 둘 점</th></tr></thead><tbody>' + dev.map(function (r) {
-          return "<tr><td>" + esc(r.label) + "</td><td>" + esc(r.src) + "</td><td>" + r.daysWith + " / " + r.days + "일 (" + r.n + "번)</td><td>" + esc(r.avg) + " " + esc(r.unit) + " (" + esc(r.lo) + "~" + esc(r.hi) + ")</td><td class=\"sub\">" + esc(limitOf(r)) + "</td></tr>";
+          return "<tr><td>" + esc(r.label) + "</td><td>" + esc(r.src) + "</td><td>" + r.daysWith + " / " + r.days + "일" + (r.k === "pulse" ? " (" + r.n + "번 잼)" : "") + "</td><td>" + esc(r.avg) + " " + esc(r.unit) + " (" + esc(r.lo) + "~" + esc(r.hi) + ")</td><td class=\"sub\">" + esc(limitOf(r)) + "</td></tr>";
         }).join("") + "</tbody></table>");
-        h.push('<p class="sub">「값이 있는 날」이 기간보다 적으면 그 사이 값이 오지 않은 날이 있다는 뜻이에요. 기기를 차지 않았거나, 앱이 보내지 않았거나, 읽어 오지 않은 날이에요.</p>');
+        h.push('<p class="sub">헬스 커넥트 값은 하루에 여러 번 읽었어도 그날 마지막으로 읽은 값 하나만 셌어요. 「값이 있는 날」이 기간보다 적으면 그 사이 값이 오지 않은 날이 있다는 뜻이에요. 기기를 차지 않았거나, 앱이 보내지 않았거나, 읽어 오지 않은 날이에요.</p>');
       } else h.push('<p>이 기간에 기기에서 받은 값이 없어요.</p>');
       var miss = o.missing || missing(dev);
       if (miss.length) h.push('<p><b>받지 못한 값:</b> ' + esc(miss.join(" · ")) + "</p>");

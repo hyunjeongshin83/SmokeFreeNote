@@ -32,6 +32,18 @@ test("html: 견본 글씨 · 참고 자료 문구 · 판정 말 없음 · 사람
   assert.match(h, /값이 있는 날<\/th>/); assert.match(h, /26 \/ 30일/);   // 일주일에 하루 빈 날 → 30일 중 26일
 });
 
+test("기간은 표에 적는 날짜와 같고, 하루에 여러 번 읽은 헬스 커넥트 값은 마지막 한 번만", () => {
+  const noon = new Date(2026, 11, 30, 12).getTime(), s = [];
+  for (let d = 0; d <= 30; d++) s.push({ t: noon - d * 864e5, k: "steps", v: 1000, src: "헬스 커넥트" });   // 31일치 낮 12시
+  for (let i = 0; i < 9; i++) s.push({ t: noon - 3600e3 * (i + 1), k: "steps", v: 100, src: "헬스 커넥트" });   // 오늘 아침에 여러 번 읽음
+  s.push({ t: noon + 60e3, k: "steps", v: 1000, src: "헬스 커넥트" });
+  for (let i = 0; i < 3; i++) s.push({ t: noon - i * 60e3, k: "pulse", v: 70 + i, src: "블루투스" });
+  const r = V.summarize(s, noon + 120e3, 30), st = r.find(x => x.k === "steps"), pu = r.find(x => x.k === "pulse");
+  assert.equal(st.daysWith, 30); assert.equal(st.n, 30); assert.equal(st.avg, 1000);
+  assert.equal(pu.n, 3);
+  const h = V.html({ now: noon, device: r }); assert.match(h, /2026-12-01 ~ 2026-12-30/); assert.match(h, /30 \/ 30일/); assert.match(h, /3번 잼/);
+});
+
 test("html: 고른 것만 넣는다", () => {
   const h = V.html({ now: NOW, device: [], self: [], pick: { device: false, self: false, med: false, pharm: true } });
   assert.ok(!h.includes("1. 기기로 잰 값")); assert.ok(!h.includes("2. 본인이 적은 기록")); assert.ok(!h.includes("3. 진료 때"));
