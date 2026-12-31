@@ -1285,7 +1285,7 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
   var sosTimer = null;
   var sosOpener = null;   // 창을 연 단추 — 닫으면 포커스를 돌려준다 (VN-144-1)
   $("h_sos").onclick = function(ev){
-    var left = 300, ti = 0;
+    var left = 300, tipAt = -1, endAt = Date.now() + 300000;   // 틱 수가 아니라 실제 시계로 센다 — 화면이 잠기거나 앱이 가려져 타이머가 멈춰도 돌아오면 맞는 시간 (VN-336-1)
     // 마우스·터치로 누르면 브라우저에 따라 단추에 포커스가 안 갈 수 있어 activeElement 대신 이벤트의 단추를 쓴다
     if(!$("sos").classList.contains("on")){
       sosOpener = (ev && ev.currentTarget) || document.activeElement;
@@ -1293,12 +1293,13 @@ try{ if(!/[?&](tab|sos|use|nf)=/.test(location.search)){ var s0 = null; try{ s0 
     }
     $("sos").classList.add("on"); $("sos_card").focus();
     function step(){
+      left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       $("sos_t").textContent = Math.floor(left/60)+":"+("0"+left%60).slice(-2);
-      if(left%30===0) $("sos_tip").textContent = TIPS[ti++ % TIPS.length];
+      var at = Math.floor((300 - left) / 30);   // 30초마다 한 칸 — 건너뛰어도 그 시점의 안내가 보인다
+      if(left>0 && at !== tipAt){ tipAt = at; $("sos_tip").textContent = TIPS[at % TIPS.length]; }
       if(left<=0){ clearInterval(sosTimer); $("sos_tip").textContent = "5분을 버텼어요! 잘하셨어요!"; }
-      left--;
     }
-    clearInterval(sosTimer); step(); sosTimer = setInterval(step, 1000);
+    clearInterval(sosTimer); step(); sosTimer = setInterval(step, 500);
   };
   function closeSos(fromPop){
     clearInterval(sosTimer); $("sos").classList.remove("on");
