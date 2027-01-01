@@ -7,6 +7,7 @@
 #   wear test   이어진 시계에서 1분 손 움직임 시험 (시계 앱에서 「켜기」 먼저)
 #   wear install  시계 앱을 최신 시험판으로 다시 깔고 열기
 #   wear collect  60초마다 시계의 마지막 2분을 읽어 $HOME/wear-data 에 이어 붙이기 (멈출 때 Ctrl+C) — 윈도우 tools/wear-collect.ps1 과 같은 방식
+#   wear phone    이 휴대폰의 와이파이·통신사 신호 세기, 블루투스 켜짐·연결, 배터리 전류·전압·온도를 1분마다 적기 (원하면 본인 서버로도) — docs/WEAR-CLOUD.md
 #   wear summary  모은 기록을 5분 칸으로 정리 (표본·흔들림·팔 든 각도·맥박)
 # 시험한 기기: 휴대폰 갤럭시 Z 플립4 + 픽셀 워치 5 (2026-12-25, 사용자 실제 실행). 휴대폰 핫스팟으로 이은 경우는 아직 시험하지 못했습니다.
 # 블루투스만으로는 안 됩니다: Wear OS 3 부터 블루투스 디버깅이 없습니다. 휴대폰과 시계가 같은 와이파이(또는 휴대폰 핫스팟)에 있어야 합니다.
@@ -278,12 +279,121 @@ run_summary(){
   say "숫자만 정리했어요. 마셨는지·피곤한지 같은 판정은 하지 않아요."
 }
 
+# ── 휴대폰 신호 (wear phone) ─────────────────────────────────────────────
+# 앱 없이, 이 휴대폰 자신의 무선 디버깅에 adb 로 붙어 읽기 명령만 씁니다 (시계 연결은 건드리지 않음).
+# 숫자만 뽑습니다: 와이파이 이름·주소(SSID·BSSID), 기지국 번호, 블루투스 기기 이름·주소는 읽은 글에서 바로 버리고 적지도 보내지도 않습니다.
+CLOUD="${WEAR_CLOUD_URL:-https://xaclqvveppvccdpebzsz.supabase.co/functions/v1/wear}"
+PAGE="https://hyunjeongshin83.github.io/SmokeFreeNote/wear/"
+PTOK="$HOME/.wear_phone_token"; PSENT="$HOME/.wear_phone_sent"
+PHEAD="t,wifi_dbm,wifi_mbps,cell_dbm,cell_gen,bt_on,bt_link,ma,mv,temp,pct,charging"
+ask_num(){ local v i; for i in 1 2 3; do v=$(ask "$1"); v="${v##*:}"; printf '%s' "$v" | grep -Eq "$2" && { printf '%s' "$v"; return 0; }; say "      숫자만 다시 넣어 주세요." >&2; done; return 1; }
+phone_connect(){
+  command -v adb >/dev/null 2>&1 || { say "[휴대폰] adb 도구를 설치해요 (한 번만)…"; pkg install -y android-tools >/dev/null 2>&1 || stop "adb 도구를 설치하지 못했어요." "pkg update 를 한 번 한 뒤 다시 해 주세요."; }
+  local A P K out
+  A=$(adb devices 2>/dev/null | awk 'NR>1 && index($1,"127.0.0.1:")==1 && $2=="device"{print $1; exit}')
+  if [ -n "$A" ] && dev_ok "$A"; then PH="$A"; say "[휴대폰] 이미 이어져 있어요."; return 0; fi
+  say "[휴대폰] 이 휴대폰의 설정 > 개발자 옵션 > 무선 디버깅을 켜세요. Termux 와 설정을 분할 화면으로 나란히 두면 편해요."
+  A=$(ask_num "      무선 디버깅 첫 화면 「IP 주소 및 포트」에서 : 뒤의 숫자 → " '^[0-9]{4,5}$') || stop "포트를 받지 못했어요." "무선 디버깅 첫 화면의 : 뒤 숫자를 넣어 주세요."
+  A="127.0.0.1:$A"; adb connect "$A" >/dev/null 2>&1
+  if ! dev_ok "$A"; then
+    adb disconnect "$A" >/dev/null 2>&1
+    say "[휴대폰] 처음 한 번은 페어링이 필요해요. 「페어링 코드로 기기 페어링」을 누르고 그 창을 켜 둔 채로 넣어 주세요."
+    P=$(ask_num "      그 창의 「IP 주소 및 포트」에서 : 뒤의 숫자 → " '^[0-9]{4,5}$') || stop "페어링 포트를 받지 못했어요." "wear phone 을 다시 해 주세요."
+    K=$(ask_num "      그 창의 6자리 코드 → " '^[0-9]{6}$') || stop "페어링 코드를 받지 못했어요." "wear phone 을 다시 해 주세요."
+    out=$(adb pair "127.0.0.1:$P" "$K" 2>&1); printf '%s' "$out" | grep -qi success || stop "페어링하지 못했어요." "페어링 창을 다시 열고 새 숫자로 wear phone 을 다시 해 주세요."
+    adb connect "$A" >/dev/null 2>&1
+    dev_ok "$A" || stop "페어링은 됐는데 연결하지 못했어요." "무선 디버깅 첫 화면의 숫자가 바뀌었는지 보고 wear phone 을 다시 해 주세요."
+  fi
+  PH="$A"; say "[휴대폰] 이어졌어요."
+}
+# 읽기 명령 네 가지. 필요한 줄만 휴대폰 안에서 골라 받고, 여기서 숫자만 남깁니다. 못 읽은 값은 빈칸
+phone_read(){
+  adb -s "$PH" shell 'echo "@maker $(getprop ro.product.manufacturer)"; cmd wifi status 2>/dev/null | grep "WifiInfo:"; dumpsys telephony.registry 2>/dev/null | grep "mSignalStrength="; dumpsys bluetooth_manager 2>/dev/null | grep -E "^ *(enabled|ConnectionState):"; dumpsys battery 2>/dev/null; echo "@now $(cmd battery get current_now 2>/dev/null | head -n1)"; echo "@sys $(cat /sys/class/power_supply/battery/current_now 2>/dev/null)"' 2>/dev/null </dev/null | tr -d '\r' | awk -v t="$1" '
+    function val(s, re,  x){ if (!match(s, re)) return ""; x=substr(s, RSTART, RLENGTH); sub(/^[^0-9-]*/, "", x); return match(x, /^-?[0-9]+/) ? substr(x, RSTART, RLENGTH) : "" }
+    function dbm(x){ return (x != "" && x+0 < 0 && x+0 >= -160) ? x+0 : "" }
+    /^@maker/ { maker=tolower($2) }
+    /WifiInfo:/ && wd=="" { s=$0; sub(/.*Supplicant state:/, "", s); wd=dbm(val(s, ", RSSI: -?[0-9]+")); if (wd!="" && wd<=-127) wd=""; if (wd!="") wm=val(s, ", Link speed: [0-9]+") }   # 이름이 든 앞부분은 버림
+    /mSignalStrength=/ && cd=="" { n=dbm(val($0, "ssRsrp = -?[0-9]+")); l=dbm(val($0, " rsrp=-?[0-9]+")); if (n!="") { cd=n; cg=5 } else if (l!="") { cd=l; cg=4 } }
+    /^ *enabled: / && be=="" { be=($2=="true")?1:0 }
+    /^ *ConnectionState: / && bl=="" { bl=($2=="STATE_CONNECTED")?1:0 }
+    /^ *level: [0-9]/ { pc=$2 }  /^ *voltage: [0-9]/ { mv=$2 }  /^ *temperature: -?[0-9]/ { te=$2/10 }
+    /^ *status: [0-9]/ { ch=($2==2)?1:0 }   # 2 = 충전 중
+    /^ *current now: *-?[0-9]/ { cu=val($0, ": *-?[0-9]+") }
+    /^@now -?[0-9]+$/ && cu=="" { cu=$2 }  /^@sys -?[0-9]+$/ && cu=="" { cu=$2 }
+    END {
+      if (cu!="") { cu+=0; a=cu<0?-cu:cu; if (maker!="samsung" || a>20000) cu=sprintf("%.0f", cu/1000)+0; if (cu>12000 || cu<-12000) cu="" }   # 안드로이드는 µA, 삼성은 mA 로 주는 기종이 있음
+      if (be==0) bl=0
+      print t "," wd "," wm "," cd "," cg "," be "," bl "," cu "," mv "," te "," pc "," ch }'
+}
+jget(){ sed -n "s/.*\"$1\" *: *\"\{0,1\}\([A-Za-z0-9_]*\).*/\1/p"; }
+phone_link(){   # 본인이 기록 화면에서 숫자를 넣어야 이 휴대폰이 보낼 수 있습니다
+  [ -s "$PTOK" ] && return 0
+  local y r code sec i st
+  y=$(ask "[올리기] 본인 서버(일본 도쿄)에도 올릴까요? 이미 적어 둔 줄까지 숫자만 올라가고 본인 로그인으로만 보여요. 올리려면 y, 휴대폰에만 두려면 엔터 → ")
+  case "$y" in y|Y|ㅛ|네|예) ;; *) return 1 ;; esac
+  r=$(curl -sS -m 20 -H 'Content-Type: application/json' -d '{"action":"pair_start","label":"휴대폰 신호"}' "$CLOUD" 2>/dev/null)
+  code=$(printf '%s' "$r" | jget code); sec=$(printf '%s' "$r" | jget secret)
+  [ -n "$code" ] && [ -n "$sec" ] || { say "[올리기] 서버에 닿지 못했어요. 이번에는 휴대폰에만 모아요."; return 1; }
+  say "[올리기] 크롬에서 아래 화면을 열어 로그인하고, 「기기 연결」에 이 숫자를 넣으세요 (10분 안에): $code"; say "         $PAGE"
+  for i in $(seq 1 "${WEAR_PAIR_TRIES:-195}"); do
+    sleep "${WEAR_PAIR_WAIT:-3}"
+    r=$(printf '{"action":"pair_poll","secret":"%s"}' "$sec" | curl -sS -m 20 -H 'Content-Type: application/json' -d @- "$CLOUD" 2>/dev/null)
+    st=$(printf '%s' "$r" | jget status)
+    if [ "$st" = linked ]; then ( umask 077; printf 'Authorization: Bearer %s\n' "$(printf '%s' "$r" | jget token)" > "$PTOK" ); say "[올리기] 연결됐어요."; return 0; fi
+    [ "$(printf '%s' "$r" | jget error)" = expired ] && break
+  done
+  say "[올리기] 시간이 지났어요. 이번에는 휴대폰에만 모아요. 다시 하려면 wear phone 을 한 번 더 하세요."; return 1
+}
+phone_send(){   # 아직 안 보낸 줄만 900줄씩. 서버가 받았다고 한 데까지만 표시하므로 끊겨도 이어집니다
+  local last body code new n
+  while :; do
+    last=$(cat "$PSENT" 2>/dev/null); case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    body=$(cat $(ls "$DATA"/phone-*.csv 2>/dev/null | sort) /dev/null | awk -F, -v l="$last" 'NF==12 && $1 ~ /^[0-9]+$/ && $1+0>l+0 { if (n++>=900) exit; r=""; for (i=1;i<=12;i++) r=r (i>1?",":"") ($i ~ /^-?[0-9]+(\.[0-9]+)?$/ ? $i : "null"); printf "%s[%s]", (n>1?",":""), r }')
+    [ -n "$body" ] || return 0
+    new=$(printf '%s' "$body" | sed 's/.*\[//; s/,.*//')
+    code=$(printf '{"action":"push_signal","rows":[%s]}' "$body" | curl -sS -m 30 -o /dev/null -w '%{http_code}' -H @"$PTOK" -H 'Content-Type: application/json' -d @- "$CLOUD" 2>/dev/null)
+    case "$code" in
+      200) printf '%s\n' "$new" > "$PSENT"; n=$(printf '%s' "$body" | tr -cd '[' | wc -c); say "$(date +%H:%M:%S)  서버로 ${n}줄 보냈어요." ;;
+      401) rm -f "$PTOK"; UP=0; say "[올리기] 기록 화면에서 이 연결을 끊으셨어요. 이제 휴대폰에만 모아요."; return 1 ;;
+      507) say "[올리기] 서버 자리가 찼어요. 기록 화면에서 오래된 기록을 지우면 이어서 보내요."; return 1 ;;
+      *) return 1 ;;   # 끊김 → 다음 차례에 다시
+    esac
+  done
+}
+run_phone(){
+  local iv="${WEAR_INTERVAL:-60}" i=0 now row f miss=0 total=0
+  mkdir -p "$DATA" || stop "$DATA 폴더를 만들지 못했어요." "휴대폰 저장 공간을 확인해 주세요."
+  UP=0; phone_link && UP=1
+  command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+  trap 'command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock' EXIT
+  trap 'say ""; say "[끝] 이번에 ${total}줄을 모았어요. 다 쓰셨으면 휴대폰의 무선 디버깅을 꺼 주세요."; exit 0' INT TERM
+  say "[모으기] ${iv}초마다 이 휴대폰의 신호 세기와 배터리 전류를 $DATA 에 적어요. 멈추려면 Ctrl+C."
+  while :; do
+    now=$(( $(date +%s) * 1000 )); row=$(phone_read "$now")
+    if printf '%s' "$row" | cut -d, -f2- | grep -q '[0-9]'; then
+      miss=0; f="$DATA/phone-$(day_of "$now").csv"
+      [ -s "$f" ] || printf '%s\n' "$PHEAD" > "$f" || stop "기록 파일에 쓰지 못했어요." "휴대폰 저장 공간을 확인해 주세요."
+      printf '%s\n' "$row" >> "$f" || stop "기록 파일에 쓰지 못했어요." "휴대폰 저장 공간을 확인해 주세요."
+      total=$(( total + 1 ))
+      printf '%s' "$row" | awk -F, -v h="$(date +%H:%M:%S)" '{ d="–"; printf "%s  와이파이 %s  통신사 %s  블루투스 %s  전류 %s  온도 %s\n", h, ($2==""?d:$2 "dBm"), ($4==""?d:$4 "dBm"), ($6==""?d:($6==0?"꺼짐":($7==1?"연결됨":"켜짐"))), ($8==""?d:$8 "mA"), ($10==""?d:$10 "°C") }'
+    else
+      miss=$(( miss + 1 )); say "$(date +%H:%M:%S)  휴대폰 값을 읽지 못했어요 ($miss). 다시 이어 봐요."
+      adb connect "$PH" >/dev/null 2>&1
+      [ "$miss" -eq 3 ] && say "      와이파이가 끊기면 무선 디버깅도 꺼져요. 다시 켠 뒤 Ctrl+C 로 멈추고 wear phone 을 해 주세요."
+    fi
+    i=$(( i + 1 )); [ "$UP" = 1 ] && { [ $(( i % ${WEAR_SEND_EVERY:-15} )) -eq 0 ] || [ "$i" = 1 ]; } && phone_send
+    [ -n "${WEAR_ROUNDS:-}" ] && [ "$i" -ge "$WEAR_ROUNDS" ] && kill -INT $$
+    sleep "$iv"
+  done
+}
+
 CONN=""
 case "${1:-}" in
   ""|connect) connect ;;
   test) connect; run_test ;;
   install) connect; install_app ;;
   collect) connect; run_collect ;;
+  phone) phone_connect; run_phone ;;
   summary) run_summary ;;
-  *) say "쓰는 법: wear (다시 잇기) · wear install (시계 앱 깔기) · wear test (1분 시험) · wear collect (계속 모으기) · wear summary (정리)"; exit 2 ;;
+  *) say "쓰는 법: wear (다시 잇기) · wear install (시계 앱 깔기) · wear test (1분 시험) · wear collect (계속 모으기) · wear phone (휴대폰 신호 적기) · wear summary (정리)"; exit 2 ;;
 esac

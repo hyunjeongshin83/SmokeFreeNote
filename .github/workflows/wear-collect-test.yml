@@ -18,3 +18,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: wear.sh collect · summary 를 가짜 adb 로 시험
         run: TZ=Asia/Seoul bash tools/test/wear-collect-test.sh
+      - name: wear.sh phone 을 가짜 adb·가짜 서버로 시험
+        run: TZ=Asia/Seoul bash tools/test/wear-phone-test.sh
