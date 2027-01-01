@@ -1,0 +1,11 @@
+import test from "node:test"; import assert from "node:assert/strict"; import { createRequire } from "node:module"; import { readFileSync } from "node:fs"; import { gunzipSync } from "node:zlib";
+const A = createRequire(import.meta.url)("../wear/agg.js"); const R = p => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+test("10초 칸: 표본·흔들림·각도·맥박", () => {
+  const g = A.create(); for (let i = 0; i < 250; i++) assert.ok(g.line(`${1798800000000 + i * 40},${i % 2 ? 10 : 8},0,0`)); for (const v of [60, 70, 80]) g.line(`1798800001000,${v}`);
+  assert.deepEqual(g.take(), [[1798800000000, 250, 1, 90, 90, 3, 70, 60, 80]]); assert.equal(g.size, 0);
+});
+test("머리줄·깨진 줄·범위 밖 맥박은 넣지 않는다", () => { const g = A.create(); for (const l of ["t,ax,ay,az", "", "1798800000000,1.2", "1798800000000,1,2", "1798800000000,1,,2", "179880,70", "1798800000000,a", "1798800000000,1,2,x"]) g.line(l); assert.deepEqual(g.take(), []); });
+test("시계 시험에 쓰는 가짜 자료가 지금 계산과 같다", () => { const g = A.create(); gunzipSync(readFileSync(new URL("../android/wear/src/test/resources/cloud/raw.csv.gz", import.meta.url))).toString().trim().split("\n").forEach(l => g.line(l)); assert.deepEqual(g.take(), JSON.parse(R("android/wear/src/test/resources/cloud/rows.json"))); });
+test("저장소에 비밀 키·계정·기록이 없다", () => { for (const p of ["server/wear/schema.sql", "server/wear/functions/wear/index.ts", "wear/index.html", "wear/app.js", "android/wear/src/main/java/kr/medit/smokefreenote/wear/Cloud.kt", "docs/WEAR-CLOUD.md"]) assert.ok(!/service_role['"]?\s*[:=]\s*['"]ey|sb_secret_|eyJhbGci|[\w.]+@(gmail|sookmyung)/.test(R(p)), p); });
+test("쓰기 함수는 service_role 에게만, 표에는 쓰기 권한을 주지 않는다", () => { const s = R("server/wear/schema.sql"); assert.match(s, /revoke all on function public\.wear_pair_start\(text\), public\.wear_pair_poll\(text\), public\.wear_ingest\(text, jsonb\) from public, anon, authenticated/); assert.ok(!/grant[^;]*insert/i.test(s)); for (const t of ["owners", "devices", "pairings", "samples"]) assert.match(s, new RegExp(`alter table wear\\.${t}\\s+enable row level security`)); });
+test("화면과 시계는 판정하지 않는다고 말하고, 켜기 전에 저장 위치를 보인다", () => { assert.match(R("wear/index.html"), /판단하지 않아요/); assert.match(R("android/wear/src/main/java/kr/medit/smokefreenote/wear/MainActivity.kt"), /일본\(도쿄\)/); });

@@ -30,6 +30,7 @@ import java.io.File
  * 시험판(디버그 빌드)에서만: 마지막 2분 가속도를 앱 전용 파일 files/test_last.csv 에 덮어 씁니다. 시계 밖으로 나가지 않고,
  *   휴대폰 Termux 에서 adb run-as 로만 읽습니다 (tools/wear.sh test). 정식판(디버그 아님)에서는 쓰지 않습니다.
  *   시험판에서 사람이 신체 센서(심박)를 허용했을 때만 심박도 files/test_hr.csv 에 마지막 2분을 남깁니다. 심박은 휴대폰으로 보내지 않습니다.
+ * 「클라우드로 보내기」를 사람이 켰을 때만(기본 꺼짐) 10초마다 줄인 움직임·맥박 숫자를 본인 서버로 보냅니다 (Cloud.kt · docs/WEAR-CLOUD.md).
  */
 class SenseService : Service(), SensorEventListener {
     companion object {
@@ -41,6 +42,9 @@ class SenseService : Service(), SensorEventListener {
         private const val TEST_MAX = 3000      // 시험 파일: 25번/초 × 2분
         const val TEST_FILE = "test_last.csv"
         const val TEST_HR = "test_hr.csv"
+        const val EXTRA_BOOT = "boot"
+        /** 마지막으로 맥박이 들어온 때(elapsedRealtime) — 앱을 열었을 때 다시 걸어야 하는지 봅니다 */
+        @Volatile var lastHr = 0L
         private const val HR_MAX = 240         // 심박은 약 1번/초 × 2분 남짓
         fun isOn(c: Context) = c.getSharedPreferences(PREF, MODE_PRIVATE).getBoolean(KEY_ON, false)
         fun setOn(c: Context, on: Boolean) { c.getSharedPreferences(PREF, MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply() }
@@ -72,7 +76,8 @@ class SenseService : Service(), SensorEventListener {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, "손 움직임 보기", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CH).setContentTitle("손 움직임을 보는 중").setSmallIcon(android.R.drawable.ic_menu_compass)
+        val n = Notification.Builder(this, CH).setContentTitle("손 움직임을 보는 중")
+            .setContentText(if (intent?.getBooleanExtra(EXTRA_BOOT, false) == true) "맥박은 앱을 한 번 열면 다시 들어와요" else null).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH) else startForeground(NOTE, n)
         sm.unregisterListener(this)
@@ -84,7 +89,7 @@ class SenseService : Service(), SensorEventListener {
         }
         // 깨우는 센서는 하드웨어가 10초씩 모아 깨워 보내 배터리를 아낍니다. 보내기는 받은 시각을 보고 onSensorChanged 에서 합니다
         sm.registerListener(this, acc, (STEP_MS * 1000).toInt(), (FLUSH_MS * 1000).toInt(), handler)
-        if (testOn && checkSelfPermission(android.Manifest.permission.BODY_SENSORS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if ((testOn || Cloud.isOn(this)) && checkSelfPermission(android.Manifest.permission.BODY_SENSORS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             sm.getDefaultSensor(Sensor.TYPE_HEART_RATE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, handler) }
         }
         Ask.sync(this)   // 전에 못 보낸 답이 있으면 보냅니다
@@ -99,6 +104,7 @@ class SenseService : Service(), SensorEventListener {
         if (buf.size >= MAX) flush()
         ts += t; buf += floatArrayOf(e.values[0], e.values[1], e.values[2])
         gesture.push(t, e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble())?.let { c -> Ask.show(this, c.t.toLong()) }
+        Cloud.acc(e.values[0], e.values[1], e.values[2], t)
         val now = SystemClock.elapsedRealtime()
         if (lastFlush == 0L) lastFlush = now
         if (now - lastFlush >= FLUSH_MS) flush()
@@ -107,8 +113,9 @@ class SenseService : Service(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     /* 센서 스레드(handler)에서만 부릅니다 */
-    private fun flush() {
+    private fun flush(last: Boolean = false) {
         lastFlush = SystemClock.elapsedRealtime()
+        Cloud.tick(this, last)
         if (buf.isEmpty()) return
         val n = buf.size
         if (testOn) writeTest(n)
@@ -116,12 +123,15 @@ class SenseService : Service(), SensorEventListener {
         if (Ask.unsentCount(this) > 0) Ask.sync(this)   // 휴대폰과 다시 이어졌으면 못 보낸 답을 보냅니다 (10초마다 한 번 확인)
     }
 
-    /* 시험판 · 허용했을 때만 · 센서 스레드에서만. 손목에서 떨어진 값(0 이하 · 접촉 없음)은 버립니다 */
+    /* 허용했을 때만 · 센서 스레드에서만. 손목에서 떨어진 값(0 이하 · 접촉 없음)은 버립니다 */
     private fun onHeart(e: SensorEvent) {
-        if (!testOn || e.accuracy == SensorManager.SENSOR_STATUS_NO_CONTACT || e.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) return
+        if (e.accuracy == SensorManager.SENSOR_STATUS_NO_CONTACT || e.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) return
         val bpm = e.values.firstOrNull() ?: return
         if (bpm <= 0f) return
         val t = System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1_000_000L
+        lastHr = SystemClock.elapsedRealtime()
+        Cloud.hr(t, Math.round(bpm))
+        if (!testOn) return
         hrRing.addLast("$t,${bpm.toInt()}")
         while (hrRing.size > HR_MAX) hrRing.removeFirst()
     }
@@ -144,7 +154,7 @@ class SenseService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         sm.unregisterListener(this)
-        handler.post { flush() }   // 이미 줄 선 센서 일을 마친 뒤, 같은 스레드에서 마지막 묶음을 보냅니다
+        handler.post { flush(true) }   // 이미 줄 선 센서 일을 마친 뒤, 같은 스레드에서 마지막 묶음을 보냅니다
         thread.quitSafely()        // 줄 선 일을 다 하고 끝납니다
         lock?.let { if (it.isHeld) it.release() }; lock = null
         super.onDestroy()
