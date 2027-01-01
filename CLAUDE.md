@@ -13,6 +13,7 @@ docs/DEVICES.md      기기로 흡연을 잴 수 있나 (사실·출처만)
 docs/NATIVE.md       네이티브 앱 4단계 계획 (1·2단계는 android/ 에 있음)
 docs/experiments/ecig-sensing/  전자담배 센서 자동 수집 시뮬레이션 (제안 · 가정 포함 · 앱에 반영 안 됨)
 labs/wrist-gesture/  손목 동작 흡연 후보 규칙 (가짜 가속도로만 시험 · 앱에 연결 안 됨)
+docs/WEAR-CLOUD.md   시계 기록을 본인 서버에 모으기 (server/wear · wear/ 화면 · 기본 꺼짐)
 docs/PUFF-LINK.md    퍼프 연동 뼈대 (labs/puff-link/ · 가짜 기기만 · 앱 본체에 연결 안 됨)
 ```
 
@@ -50,6 +51,7 @@ docs/PUFF-LINK.md    퍼프 연동 뼈대 (labs/puff-link/ · 가짜 기기만 �
 기록이 기기 밖으로 나가지 않고 화면에도 보이지 않습니다. 켜려면 IRB 동의 문구 · OAuth 클라이언트 ID · 교수님 확인이 먼저입니다 — `docs/RESEARCH-EXPORT.md`.
 켜져도 참여자가 동의 화면에서 직접 켜야 하고, 기본은 **참여자 본인의 Google Drive** 한 곳에만 올라갑니다.
 **예외 — 연구실 수신 (`labUrl` · 대표님 결정 2026-11-11 · `docs/RESEARCH-LAB.md`):** `research-config.js` 에 연구실 Apps Script 주소(`labUrl`)가 있으면 Drive 대신 **연구실 Google 시트**로 보냅니다(참여자 Google 로그인 없음). `labUrl` 이 비어 있는 지금은 이 길도 닫혀 있습니다.
+**예외 — 시계 기록 클라우드 (`docs/WEAR-CLOUD.md` · 대표님 요청 2027-01-02):** 시계 앱에서 본인이 켜고 기록 화면(`wear/`)에서 허락했을 때만, 10초마다 줄인 움직임·맥박 숫자가 본인 Supabase 로 갑니다. 기본은 꺼짐이고 금연·금주 기록은 가지 않습니다.
 「서버로 가지 않는다」고 쓰지 마세요 — `labUrl` 을 채우면 사실이 아닙니다.
 
 
