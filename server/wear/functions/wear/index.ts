@@ -2,10 +2,20 @@
 // POST { action: "pair_start", label }          → 시계 화면에 띄울 여섯 자리 숫자
 // POST { action: "pair_poll", secret }          → 본인이 허락했으면 기기 토큰 (한 번만)
 // POST { action: "push", rows } + Bearer 토큰   → 10초 칸 저장 (같은 칸은 한 줄)
-// 여기서는 모양과 크기만 거르고, 허락·저장은 DB 함수(server/wear/schema.sql)가 합니다. 읽는 길은 없습니다. 기록·토큰을 로그에 남기지 않습니다.
+// 여기서는 모양과 크기만 거르고, 허락·저장은 DB 함수(server/wear/schema.sql · fixes.sql)가 합니다. 읽는 길은 없습니다. 기록·토큰을 로그에 남기지 않습니다.
 const ORIGINS = ["https://hyunjeongshin83.github.io"];   // 기록 화면(PC 파일 올리기)에서만. 시계는 Origin 이 없습니다
 const MAX_BYTES = 256 * 1024;
 const STATUS: Record<string, number> = { token: 401, expired: 410, busy: 429, rows: 400, full: 507 };
+
+// 연결 시작은 로그인 전이라 누구나 부를 수 있습니다. 한 곳에서 자리를 다 채우지 못하게 주소마다 10분에 6번 (이 함수의 메모리에만 잠깐 두고 적지 않음)
+const starts = new Map<string, number[]>();
+function tooMany(ip: string, now = Date.now()): boolean {
+  if (!ip) return false;   // 주소를 모르면 모두를 한 사람으로 묶지 않습니다
+  if (starts.size > 5000) starts.clear();
+  const a = (starts.get(ip) ?? []).filter((t) => now - t < 600_000);
+  if (a.length >= 6) return true;
+  a.push(now); starts.set(ip, a); return false;
+}
 
 async function rpc(fn: string, args: unknown) {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -50,6 +60,7 @@ Deno.serve(async (req) => {
 
   try {
     let out: Record<string, unknown>;
+    if (b.action === "pair_start" && tooMany((req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim())) return json({ ok: false, error: "busy" }, 429);
     if (b.action === "pair_start") out = await rpc("wear_pair_start", { p_label: typeof b.label === "string" ? b.label : "" });
     else if (b.action === "pair_poll") out = await rpc("wear_pair_poll", { p_secret: typeof b.secret === "string" ? b.secret.slice(0, 128) : "" });
     else if (b.action === "push") {

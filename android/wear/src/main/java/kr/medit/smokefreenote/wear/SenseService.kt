@@ -77,7 +77,7 @@ class SenseService : Service(), SensorEventListener {
         nm.createNotificationChannel(NotificationChannel(CH, "손 움직임 보기", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CH).setContentTitle("손 움직임을 보는 중")
-            .setContentText(if (intent?.getBooleanExtra(EXTRA_BOOT, false) == true) "맥박은 앱을 한 번 열면 다시 들어와요" else null).setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentText(if (intent == null || intent.getBooleanExtra(EXTRA_BOOT, false)) "맥박은 앱을 한 번 열면 다시 들어와요" else null).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH) else startForeground(NOTE, n)
         sm.unregisterListener(this)
@@ -104,7 +104,7 @@ class SenseService : Service(), SensorEventListener {
         if (buf.size >= MAX) flush()
         ts += t; buf += floatArrayOf(e.values[0], e.values[1], e.values[2])
         gesture.push(t, e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble())?.let { c -> Ask.show(this, c.t.toLong()) }
-        Cloud.acc(e.values[0], e.values[1], e.values[2], t)
+        Cloud.acc(this, e.values[0], e.values[1], e.values[2], t)
         val now = SystemClock.elapsedRealtime()
         if (lastFlush == 0L) lastFlush = now
         if (now - lastFlush >= FLUSH_MS) flush()
@@ -130,7 +130,7 @@ class SenseService : Service(), SensorEventListener {
         if (bpm <= 0f) return
         val t = System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1_000_000L
         lastHr = SystemClock.elapsedRealtime()
-        Cloud.hr(t, Math.round(bpm))
+        Cloud.hr(this, t, Math.round(bpm))
         if (!testOn) return
         hrRing.addLast("$t,${bpm.toInt()}")
         while (hrRing.size > HR_MAX) hrRing.removeFirst()
