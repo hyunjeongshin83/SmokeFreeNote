@@ -54,7 +54,8 @@ http.createServer((q, s) => { let b = ""; q.on("data", d => b += d).on("end", ()
   if (++n === 2) return q.socket.destroy();   // 한 번은 답 없이 끊김
   for (const r of j.rows) { if (r.length !== 12) return out(400, {}); rows.set(r[0], r); } fs.writeFileSync(D + "/got", JSON.stringify([...rows.values()])); out(200, { ok: true }); }); }).listen(18765, "127.0.0.1");
 S
-node "$work/srv.mjs" & srv=$!; trap 'kill $srv 2>/dev/null' EXIT; sleep 1
+node "$work/srv.mjs" & srv=$!; trap 'kill $srv 2>/dev/null' EXIT
+for i in $(seq 1 100); do (exec 3<>/dev/tcp/127.0.0.1/18765) 2>/dev/null && break; sleep 0.2; done   # 서버가 늦게 떠도 기다림 (CI 에서 1초로는 모자랐음)
 export WEAR_CLOUD_URL=http://127.0.0.1:18765/ WEAR_PAIR_WAIT=0.1 WEAR_SEND_EVERY=2
 dump samsung -91 2147483647 -345; IV=1.1 run "y\n" 7
 grep -q 012345 "$work/out" || f "숫자를 보여 주지 않음"; grep -q "a\{64\}" "$work/out" && f "토큰이 화면에 나옴"
