@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var cloudBtn: Button
     /** 클라우드 단계: 0 평소 · 1 설명 보는 중 · 2 숫자 띄우고 기다리는 중 */
     private var step = 0
+    private var askedHr = false
     private var tryNo = 0   // 그만둔 연결이 늦게 답해도 화면을 바꾸지 않게
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
             && (SenseService.lastHr == 0L || SystemClock.elapsedRealtime() - SenseService.lastHr > 60_000L)) startForegroundService(Intent(this, SenseService::class.java))
     }
 
-    override fun onDestroy() { tryNo++; super.onDestroy() }
+    override fun onDestroy() { tryNo++; if (step == 2) Cloud.off(this); super.onDestroy() }
 
     private fun draw() {
         val on = SenseService.isOn(this)
@@ -68,6 +69,8 @@ class MainActivity : Activity() {
         cloudText.text = "\n" + (note ?: when {
             on && !SenseService.isOn(this) -> "클라우드: 켜짐. 위의 「켜기」를 눌러야 모아요"
             on && Cloud.state(this) == "full" -> "클라우드: 서버 자리가 차서 시계에 쌓아 두는 중"
+            on && Cloud.state(this) == "disk" -> "클라우드: 시계 저장 공간이 없어 기록을 못 쌓고 있어요"
+            on && Cloud.state(this) == "net" -> "클라우드: 켜짐 · 아직 못 보낸 묶음 ${Cloud.waiting(this)}개" + (if (Cloud.lastSent(this) > 0) "\n마지막 보냄 " + java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(java.util.Date(Cloud.lastSent(this))) else "") + "\n인터넷이 되면 이어서 보내요"
             on -> "클라우드: 켜짐 · " + (if (Cloud.lastSent(this) > 0) "마지막 보냄 " + java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(java.util.Date(Cloud.lastSent(this))) else "곧 첫 기록을 보내요")
             Cloud.state(this) == "revoked" -> "클라우드: 기록 화면에서 끊었어요"
             else -> "클라우드: 꺼짐"
@@ -77,16 +80,17 @@ class MainActivity : Activity() {
 
     private fun cloudStep() {
         when {
-            Cloud.isOn(this) -> { Cloud.off(this); drawCloud() }
+            Cloud.isOn(this) -> { tryNo++; Cloud.off(this); endPair(null, false) }
             step == 0 -> { step = 1
-                cloudText.text = "\n10초마다 줄인 손 움직임과 맥박 숫자를 일본(도쿄)에 있는 본인 서버에 저장해요. 본인 로그인으로만 볼 수 있고, 언제든 끄고 지울 수 있어요."
+                cloudText.text = "\n10초마다 줄인 손 움직임과 맥박 숫자를 일본(도쿄)에 있는 본인 서버에 저장해요. 본인 로그인으로만 볼 수 있고, 시계를 껐다 켜도 이어져요. 언제든 끄고 지울 수 있어요."
                 cloudBtn.text = "동의하고 연결" }
+            step == 1 && checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED && !askedHr -> { askedHr = true; requestPermissions(arrayOf(Manifest.permission.BODY_SENSORS), 2) }   // 허용하지 않아도 움직임만으로 이어 갑니다
             step == 1 -> { step = 2; val my = ++tryNo
                 cloudText.text = "\n서버에 연결하는 중…"; cloudBtn.text = "그만두기"
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 Cloud.pair(this, { code -> runOnUiThread { if (my == tryNo) cloudText.text = "\n기록 화면에 이 숫자를 넣으세요\n\n${code.substring(0, 3)} ${code.substring(3)}\n\n10분 안에" } },
-                    { ok -> runOnUiThread { if (my == tryNo) endPair(if (ok) null else "연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요", ok) } }, { my != tryNo }) }
-            else -> { tryNo++; endPair(null, false) }
+                    { ok -> runOnUiThread { if (my == tryNo) endPair(if (ok) null else "연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요", ok) } }) }
+            else -> { tryNo++; Cloud.off(this); endPair(null, false) }
         }
     }
 
@@ -117,6 +121,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2) { if (step == 1) cloudStep(); return }
         if (checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) start()
         else status.text = "활동 인식을 허용해야 화면이 꺼져도 보낼 수 있어요"
     }

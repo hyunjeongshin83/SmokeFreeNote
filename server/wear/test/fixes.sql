@@ -1,0 +1,48 @@
+\set me '00000000-0000-0000-0000-000000000001'
+\set other '00000000-0000-0000-0000-000000000002'
+create schema t; grant all on schema t to public; alter default privileges in schema t grant all on tables to public;
+create function t.r(t0 timestamptz, n int) returns jsonb language sql as $$ select jsonb_agg(jsonb_build_array((extract(epoch from t0)*1000)::bigint + i*10000, 250, 0.5, 20, 40, 10, 70, 65, 75)) from generate_series(0, n-1) i $$;
+create function t.ok(what text, c boolean) returns text language sql as $$ select case when c then '맞음 ' else 'FAIL ' end || what $$;
+grant usage on schema t to public;
+create table t.k(secret text, code text, t1 text, t2 text);
+insert into t.k select x->>'secret', x->>'code' from (select public.wear_pair_start('시계') x) q;
+select t.ok('허락 전에는 토큰 없음', not public.wear_pair_poll((select secret from t.k)) ? 'token');
+set request.uid = :'other'; set role authenticated;
+select t.ok('다른 계정은 허락 못 함', (public.wear_pair_approve('000000')->>'error') = 'owner');
+reset role; set request.uid = :'me';
+select t.ok('본인 허락', (public.wear_pair_approve((select code from t.k))->>'ok')::boolean);
+update t.k set t1 = public.wear_pair_poll(secret)->>'token'; update t.k set t2 = public.wear_pair_poll(secret)->>'token';
+select t.ok('답을 놓치고 다시 물으면 같은 토큰, 기기는 하나', t1 = t2 and length(t1) = 64 and (select count(*) from wear.devices) = 1) from t.k;
+select t.ok('토큰 원문은 서버에 없음', not exists (select 1 from wear.devices d, t.k where d::text like '%' || t1 || '%'));
+select t.ok('같은 숫자로 두 번 허락 안 됨', (public.wear_pair_approve((select code from t.k))->>'error') = 'code');
+select t.ok('받기', (public.wear_ingest((select t1 from t.k), t.r(now() - interval '2 hours', 360))->>'kept')::int = 360);
+set role authenticated;
+select t.ok('전부 지우기', public.wear_delete() = 360);
+reset role;
+select t.ok('지운 뒤 시계에 남았던 줄은 되살아나지 않음', (public.wear_ingest((select t1 from t.k), t.r(now() - interval '2 hours', 400))->>'kept')::int = 0 and (select count(*) from wear.samples) = 0);
+select t.ok('지운 뒤 새 기록은 들어옴', (public.wear_ingest((select t1 from t.k), t.r(now() + interval '20 seconds', 3))->>'kept')::int = 3);
+set role authenticated;
+select t.ok('기간 지우기', public.wear_delete(now() - interval '5 hours', now() - interval '4 hours') = 0);
+select t.ok('겹친 표시는 합쳐짐', (select count(*) from wear.erased) >= 1);
+create table t.imp as select public.wear_import_token()->>'token' t;
+reset role;
+select t.ok('본인이 올리는 PC 파일은 받음', (public.wear_ingest((select t from t.imp), t.r(now() - interval '3 hours', 10))->>'kept')::int = 10);
+set request.uid = :'other'; set role authenticated;
+select t.ok('다른 계정은 지운 표시를 못 봄·못 지움', (select count(*) from wear.erased) = 0 and public.wear_delete() = 0 and public.wear_read('-infinity', now(), 60) = '[]');
+do $$ begin insert into wear.erased values ('00000000-0000-0000-0000-000000000001', '-infinity', 'infinity'); raise notice 'FAIL 다른 계정이 본인 표시를 넣음'; exception when others then raise notice '맞음 다른 계정이 본인 표시를 못 넣음'; end $$;
+reset role; set role anon;
+do $$ begin perform public.wear_full('wear.samples', 1, 1); raise notice 'FAIL anon wear_full'; exception when others then raise notice '맞음 로그인 안 한 접근 막힘'; end $$;
+reset role;
+set request.uid = :'me';
+select t.ok('기록 수는 그대로', (select count(*) from wear.samples) = 13);
+insert into wear.phone select :'me', date_trunc('hour', now()) - i * interval '10 minutes', 50, false, 'wifi', 'x', '16' from generate_series(0, 4300) i;
+set role authenticated;
+select t.ok('30일 휴대폰 상태 안 잘림', jsonb_array_length(public.wear_phone_read(now() - interval '31 days', now())) = 4301);
+reset role;
+-- 자리: 작은 한도로 흉내. 많이 넣고 대부분 지우면 파일은 그대로여도 다시 받음
+insert into wear.samples(owner, t, n) select :'me', '2025-02-01'::timestamptz + i * interval '10 seconds', 1 from generate_series(0, 60000) i;
+select pg_stat_force_next_flush(); 
+select t.ok('살아 있는 줄이 많으면 참', public.wear_full('wear.samples', pg_total_relation_size('wear.samples') - 8192, 50000));
+delete from wear.samples where t < '2025-02-07' and t > '2025-02-02'; select pg_stat_force_next_flush(); vacuum wear.samples;
+select t.ok('지우면 다시 받음', not public.wear_full('wear.samples', pg_total_relation_size('wear.samples') - 8192, 50000));
+select t.ok('위 한도는 늘 막음', public.wear_full('wear.samples', pg_total_relation_size('wear.samples') / 2, 5000000));

@@ -1,4 +1,4 @@
--- 휴대폰 신호 기록 (1분 한 줄) — schema.sql 다음에 적용 · docs/WEAR-CLOUD.md 「휴대폰 신호」
+-- 휴대폰 신호 기록 (1분 한 줄) — schema.sql · fixes.sql 다음에 적용 · docs/WEAR-CLOUD.md 「휴대폰 신호」
 -- 휴대폰 Termux 의 `wear phone` 이 보냅니다. 세기·전류 같은 숫자만. 와이파이 이름·주소(SSID·BSSID), 기지국 번호, 주변·연결된 기기 이름·주소는 받지 않습니다.
 create table wear.signals (
   owner uuid not null references wear.owners(user_id) on delete cascade,
@@ -30,7 +30,7 @@ begin
    where token_hash = extensions.digest(coalesce(p_token, ''), 'sha256') and revoked_at is null and (expires_at is null or expires_at > now());
   if not found then return jsonb_build_object('ok', false, 'error', 'token'); end if;
   if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) > 1000 then return jsonb_build_object('ok', false, 'error', 'rows'); end if;
-  if pg_total_relation_size('wear.signals') > 60 * 1024 * 1024 then return jsonb_build_object('ok', false, 'error', 'full'); end if;   -- 시계 기록(300MB)과 더해도 무료 한도 안
+  if public.wear_full('wear.signals', 60 * 1024 * 1024, 500000) then return jsonb_build_object('ok', false, 'error', 'full'); end if;   -- 시계 기록(300MB)과 더해도 무료 한도 안
   with raw as materialized (
     select r from jsonb_array_elements(p_rows) r
     where case when jsonb_typeof(r) <> 'array' then false when jsonb_array_length(r) <> 12 or jsonb_typeof(r->0) <> 'number' then false
@@ -46,6 +46,7 @@ begin
       case when te between -40 and 100 then te end, case when pc between 0 and 100 then pc end, case when ch in (0, 1) then ch = 1 end
     from v where t between 1735689600000 and extract(epoch from now() + interval '10 minutes') * 1000
       and num_nonnulls(a, b, c, bo, ma, mv, te, pc) > 0
+      and not exists (select 1 from wear.erased e where e.owner = d.owner and to_timestamp((floor(t / 60000) * 60)::double precision) >= e.t_from and to_timestamp((floor(t / 60000) * 60)::double precision) < e.t_to)   -- 본인이 지운 기간
     order by floor(t / 60000), t
     on conflict (owner, t) do nothing returning 1
   ) select count(*) into v_ok from ins;
@@ -67,14 +68,19 @@ language sql stable security invoker set search_path = '' as $$
 revoke all on function public.wear_signal_read(timestamptz, timestamptz, int) from public, anon;
 grant execute on function public.wear_signal_read(timestamptz, timestamptz, int) to authenticated;
 
--- 지우기는 휴대폰 신호까지 함께
+-- 지우기는 휴대폰 신호까지 함께 (나머지는 fixes.sql 과 같음)
 create or replace function public.wear_delete(p_from timestamptz default null, p_to timestamptz default null) returns bigint
 language plpgsql security invoker set search_path = '' as $$
-declare v bigint;
+declare v bigint; v_uid uuid := (select auth.uid()); v_from timestamptz := coalesce(p_from, '-infinity'); v_to timestamptz := least(coalesce(p_to, 'infinity'), now());
 begin
-  delete from wear.samples where owner = (select auth.uid()) and t >= coalesce(p_from, '-infinity') and t < coalesce(p_to, 'infinity');
+  if v_uid is null or not exists (select 1 from wear.owners where user_id = v_uid) then return 0; end if;
+  if v_from < v_to then
+    delete from wear.erased where owner = v_uid and t_from >= v_from and t_to <= v_to;   -- 새 기간에 들어가는 옛 표시는 합칩니다
+    insert into wear.erased(owner, t_from, t_to) values (v_uid, v_from, v_to) on conflict do nothing;
+  end if;
+  delete from wear.samples where owner = v_uid and t >= v_from and t < coalesce(p_to, 'infinity');
   get diagnostics v = row_count;
-  delete from wear.phone where owner = (select auth.uid()) and t >= coalesce(p_from, '-infinity') and t < coalesce(p_to, 'infinity');
-  delete from wear.signals where owner = (select auth.uid()) and t >= coalesce(p_from, '-infinity') and t < coalesce(p_to, 'infinity');
+  delete from wear.phone where owner = v_uid and t >= v_from and t < coalesce(p_to, 'infinity');
+  delete from wear.signals where owner = v_uid and t >= v_from and t < coalesce(p_to, 'infinity');
   return v;
 end $$;
