@@ -25,9 +25,9 @@
     box.replaceChildren();
     const pts = rows.map(c => ({ t: c[0], v: c[o.v], lo: o.lo && c[o.lo], hi: o.hi && c[o.hi] })).filter(p => p.v != null);
     if (!pts.length) { const p = document.createElement("p"); p.textContent = "이 기간에는 기록이 없어요."; box.append(p); return; }
-    const W = Math.max(280, box.clientWidth), HT = 190, L = 40, R = 8, T = 10, B = 24;
+    const W = Math.max(280, box.clientWidth), HT = 190, R = 8, T = 10, B = 24;
     const lo = Math.min(...pts.map(p => p.lo ?? p.v)), hi = Math.max(...pts.map(p => p.hi ?? p.v));
-    const y0 = nice(o.zero ? 0 : lo, Math.max(hi, (o.zero ? 0 : lo) + 1), 4), X = t => L + (t - view[0]) / (view[1] - view[0]) * (W - L - R), Y = v => T + (y0.hi - v) / (y0.hi - y0.lo) * (HT - T - B);
+    const y0 = nice(o.zero ? 0 : lo, Math.max(hi, (o.zero ? 0 : lo) + 1), 4), L = Math.max(40, 12 + 7 * Math.max(...[y0.lo, y0.hi].map(v => num(v).length))), X = t => L + (t - view[0]) / (view[1] - view[0]) * (W - L - R), Y = v => T + (y0.hi - v) / (y0.hi - y0.lo) * (HT - T - B);
     const svg = el("svg", { viewBox: `0 0 ${W} ${HT}`, role: "img", tabindex: 0, "aria-label": `${o.name}: 평균 ${num(pts.reduce((a, p) => a + p.v, 0) / pts.length, o.d)}, 가장 낮음 ${num(lo, o.d)}, 가장 높음 ${num(hi, o.d)}. 값은 아래 표에도 있어요.` }, box);
     for (let v = y0.lo; v <= y0.hi + 1e-9; v += y0.s) { el("line", { class: "grid", x1: L, x2: W - R, y1: Y(v), y2: Y(v) }, svg); el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, svg).textContent = num(v, y0.s < 1 ? 1 : 0); }
     const most = Math.max(2, Math.floor((W - L - R) / 76)), days = span > 24 * H, ts = [H / 6, H / 2, H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 120 * H, 240 * H].find(s => span / s <= most) || 240 * H, off = new Date(view[0]).getTimezoneOffset() * 6e4;
