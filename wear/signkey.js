@@ -32,14 +32,21 @@ export async function newKeyText() {
 /** main 에 적힌 지문. 비어 있으면 아직 등록 전 */
 export const registered = (t) => t.split('\n').filter((l) => !l.startsWith('#')).join('').trim();
 
+const DONE = 'smokefree.signkey.done';
+const did = () => { try { return !!localStorage.getItem(DONE); } catch { return false; } };
+
 function screen() {
   const $ = (id) => document.getElementById(id), say = (t) => { $('msg').textContent = t; };
   let key = '';
+  // 다른 사이트가 이 화면을 안에 끼워 다른 곳에 붙여 넣게 속이지 못하게 (GitHub Pages 는 frame-ancestors 머리글을 못 보냅니다)
+  if (self.top !== self.self) { $('make').disabled = true; say('이 화면은 주소를 직접 열어서 써 주세요.'); return; }
   const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); say(ok); return true; } catch { say('복사하지 못했어요. 크롬에서 이 화면을 다시 열어 주세요.'); return false; } };
   $('make').onclick = async () => {
+    // 넣은 뒤 지문이 적히기 전에는 밖에서 등록 여부를 알 수 없어, 이 휴대폰에서 끝낸 적이 있는지도 봅니다 (표시만 남기고 열쇠는 남기지 않음). 일부러 바꿀 때만 주소 끝에 #again
+    if (did() && location.hash !== '#again') { say('이 휴대폰에서 이미 넣으셨어요. 또 넣으면 깔린 앱이 새 판을 거절해요. 바꿔야 하면 대화창에 먼저 알려 주세요.'); return; }
     $('make').disabled = true; say('확인하는 중…');
     try {
-      const r = await fetch(CERT, { cache: 'no-store' }); if (!r.ok) throw 0;
+      const r = await fetch(CERT, { cache: 'no-store', signal: AbortSignal.timeout(10000) }); if (!r.ok) throw 0;
       if (registered(await r.text())) { say('열쇠가 이미 등록돼 있어요. 바꾸면 깔린 앱이 새 판을 거절하니 아무것도 하지 않았어요.'); return; }
     } catch { say('이미 등록된 열쇠가 있는지 확인하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'); $('make').disabled = false; return; }
     try { key = await newKeyText(); } catch { say('이 브라우저에서는 열쇠를 만들지 못했어요. 크롬에서 열어 주세요.'); $('make').disabled = false; return; }
@@ -47,6 +54,6 @@ function screen() {
   };
   $('name').onclick = () => copy(NAME, '이름을 복사했어요. GitHub 화면의 Name 칸에 붙여 넣으세요.');
   $('key').onclick = () => copy(key, '열쇠를 복사했어요. GitHub 화면의 Secret 칸에만 붙여 넣으세요.');
-  $('done').onclick = async () => { if (await copy('지웠어요', '끝났어요. 대화창에 "넣었어요"라고만 알려 주세요.')) { key = ''; $('steps').hidden = true; $('after').hidden = false; } };
+  $('done').onclick = async () => { if (await copy('지웠어요', '끝났어요. 대화창에 "넣었어요"라고만 알려 주세요.')) { key = ''; try { localStorage.setItem(DONE, '1'); } catch {} $('steps').hidden = true; $('after').hidden = false; } };
 }
 if (typeof document !== 'undefined') screen();
