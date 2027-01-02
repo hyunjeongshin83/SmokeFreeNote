@@ -28,9 +28,10 @@ data class Release(val code: Int, val name: String, val size: Long, val sha256: 
     }
 }
 
-class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int = 30_000, private val pauseMs: Long = 3_000,
+class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int = 30_000, private val pauseMs: Long = 3_000, private val maxMs: Long = 20 * 60_000L,
                     private val hostOk: (URL) -> Boolean = { it.protocol == "https" && (it.host == "github.com" || it.host.endsWith(".githubusercontent.com")) }) {
-    enum class End { OK, NET, BAD, STOPPED }
+    enum class End { OK, NET, BAD, DISK, STOPPED }
+    private class DiskFull(e: IOException) : IOException(e)
 
     /** 안내를 읽습니다. 인터넷이 안 되거나 모양이 다르면 null */
     fun latest(): Release? = try {
@@ -39,13 +40,16 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
     } catch (_: IOException) { null }
 
     /**
-     * f 에 받습니다. 끊기면 잠깐 쉬고 받은 데부터 잇고, 연달아 TRIES 번 한 바이트도 못 받으면 NET (받은 것은 남겨 다음에 이어 받음).
+     * f 에 받습니다. 끊기면 잠깐 쉬고 받은 데부터 잇고, 연달아 TRIES 번 한 바이트도 못 받거나 maxMs 를 넘기면 NET (받은 것은 남겨 다음에 이어 받음).
+     * 시계에 쓸 자리가 없으면 DISK.
      * 크기나 sha256 이 다르면 지우고 BAD. go 가 false 면 STOPPED.
      */
     fun download(r: Release, f: File, go: () -> Boolean = { true }, onBytes: (Long) -> Unit = {}): End {
-        var dry = 0
+        var dry = 0; val t0 = System.nanoTime()
+        fun late() = (System.nanoTime() - t0) / 1_000_000 > maxMs   // 조금씩만 이어지는 연결이 배터리를 계속 쓰지 않게 (Sourcery #167)
         while (f.length() < r.size) {
             if (!go()) return End.STOPPED
+            if (late()) return End.NET
             val before = f.length()
             try {
                 val c = open(base + APK, before)
@@ -54,24 +58,27 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
                     val append = code == 206 && c.getHeaderField("Content-Range")?.startsWith("bytes $before-") == true
                     if (code == 416) { f.delete(); return End.BAD }        // 서버 파일이 더 짧아짐 = 그 사이 바뀜
                     if (!append && code != 200) throw IOException("HTTP $code")
-                    FileOutputStream(f, append).use { out ->
+                    disk { FileOutputStream(f, append) }.use { out ->
                         val b = ByteArray(16 * 1024); var n = if (append) before else 0L
                         c.inputStream.use { i -> while (true) {
                             if (!go()) return End.STOPPED
                             val k = i.read(b); if (k < 0) break
                             if (!go()) return End.STOPPED   // 읽는 동안 그만뒀으면 쓰지 않습니다
                             n += k; if (n > r.size) { out.close(); f.delete(); return End.BAD }   // 안내보다 크면 더 받지 않습니다
-                            out.write(b, 0, k); onBytes(n)
+                            disk { out.write(b, 0, k) }; onBytes(n)
+                            if (late()) return End.NET
                         } }
                     }
                 } finally { c.disconnect() }
-            } catch (_: IOException) {}
+            } catch (_: DiskFull) { return End.DISK } catch (_: IOException) {}
             if (f.length() > before) dry = 0 else if (++dry >= TRIES) return End.NET
             if (f.length() < r.size) { var w = pauseMs; while (w > 0 && go()) { Thread.sleep(minOf(w, 200L)); w -= 200 } }
         }
         if (f.length() != r.size || sha256(f) != r.sha256) { f.delete(); return End.BAD }
         return End.OK
     }
+
+    private fun <T> disk(f: () -> T): T = try { f() } catch (e: IOException) { throw DiskFull(e) }
 
     /** 넘겨주기(redirect)는 정해 둔 곳으로만 따라갑니다 */
     private fun open(from: String, offset: Long): HttpURLConnection {
