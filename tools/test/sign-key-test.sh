@@ -12,7 +12,10 @@ echo "$fp" > "$d/want"
 run "$(fold -w 76 "$d/a.txt")" "$d/a2.ks" "$d/want" | grep -q '고정 서명 키 사용' || no "줄이 나뉜 같은 열쇠를 못 받음"
 o=$(run "$(cat "$d/b.txt")" "$d/b.ks" "$d/want") && no "다른 열쇠를 받아들임"; [ -e "$d/b.ks" ] && no "다른 열쇠가 남음"
 o=$(run "$(head -c 800 "$d/a.txt")" "$d/c.ks" "$d/want") && no "잘린 열쇠를 받아들임"
-o=$(run "" "$d/e.ks" "$d/want") || no "비밀값이 없을 때 빌드가 멈춤"
+o=$(run "" "$d/e.ks" "$d/want") || no "시험 빌드가 비밀값이 없다고 멈춤"
+o=$(REQUIRE=1 run "" "$d/e.ks" "$d/none") || no "등록 전 main 빌드가 멈춤"
+o=$(REQUIRE=1 run "" "$d/e.ks" "$d/want") && no "등록 뒤 비밀값이 없는데 main 빌드가 지나감"
+[ -e "$d/e.ks" ] && no "비밀값이 없는데 열쇠 파일이 생김"
 # 안드로이드 Gradle 이 찾는 이름·비밀번호로 두 번 서명해 같은 인증서인지
 for n in 1 2; do
   (cd "$d" && echo "$n" > f$n && jar cf t$n.jar f$n && jarsigner -keystore a$n.ks -storepass android -keypass android t$n.jar androiddebugkey >/dev/null) || no "서명 실패 $n"

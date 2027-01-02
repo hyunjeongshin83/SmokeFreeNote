@@ -73,7 +73,9 @@ jobs:
       # 비밀값이 없으면(포크 PR 등) 빌드마다 새 키로 서명하고 경고만 남깁니다.
       - name: 고정 디버그 서명 키
         env:
-          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          # main 빌드에만 줍니다. PR 의 코드가 열쇠를 읽지 못하게 (Sourcery #168). PR 의 APK 는 시험용이라 서명이 달라도 됩니다
+          KS: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.DEBUG_KEYSTORE_B64 || '' }}
+          REQUIRE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && '1' || '' }}
         run: bash tools/ci/sign-key.sh "$HOME/.android/debug.keystore" android/signing-cert.sha256
 
       - name: 시계 감지가 웹과 같은지 (Gesture.kt ↔ wristgesture.js)
