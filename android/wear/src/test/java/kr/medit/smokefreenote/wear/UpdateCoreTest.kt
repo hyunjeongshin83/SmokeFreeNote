@@ -42,7 +42,7 @@ class UpdateCoreTest {
                 }
             }
             o.flush() } } catch (_: Exception) {} } } }
-        fun fetcher() = UpdateFetcher(url, 2000, 1) { true }
+        fun fetcher() = UpdateFetcher(url, 2000, 1, 60_000) { true }
         override fun close() = ss.close()
     }
 
@@ -53,7 +53,7 @@ class UpdateCoreTest {
         Fake().use { assertEquals(rel, it.fetcher().latest()) }
         Fake(info = "Not Found").use { assertNull(it.fetcher().latest()) }
         val dead = ServerSocket(0).let { s -> s.localPort.also { s.close() } }
-        assertNull(UpdateFetcher("http://127.0.0.1:$dead/", 300, 1) { true }.latest())
+        assertNull(UpdateFetcher("http://127.0.0.1:$dead/", 300, 1, 60_000) { true }.latest())
     }
 
     @Test fun resumesOverFlakyLink() {
@@ -101,7 +101,23 @@ class UpdateCoreTest {
         val ok = UpdateFetcher::class.java.getDeclaredField("hostOk").let { f -> f.isAccessible = true; @Suppress("UNCHECKED_CAST") (f.get(UpdateFetcher()) as (URL) -> Boolean) }
         for (u in listOf("https://github.com/a", "https://objects.githubusercontent.com/a", "https://release-assets.githubusercontent.com/a")) assertTrue(u, ok(URL(u)))
         for (u in listOf("http://github.com/a", "https://github.com.evil.example/a", "https://evilgithubusercontent.com/a", "https://example.com/github.com")) assertFalse(u, ok(URL(u)))
-        Fake(to = "https://example.com/x").use { s -> assertNull(UpdateFetcher(s.url, 2000, 1) { it.host == "127.0.0.1" }.latest()) }
+        // 막은 곳은 요청이 가기 전에 멈춰야 함: 읽을 수 있는 안내를 주는 서버로 넘겨도 그 서버에 아무것도 닿지 않음 (Sourcery #167)
+        Fake().use { t -> Fake(to = t.url + "smokefreenote-wear.json").use { s ->
+            assertNull(UpdateFetcher(s.url, 2000, 1, 60_000) { it.port == s.ss.localPort }.latest()); assertEquals("막은 서버에 요청이 감", "", t.heads) } }
         Fake().use { t -> Fake(to = t.url + "smokefreenote-wear.json").use { s -> assertEquals(rel, s.fetcher().latest()) } }
+    }
+
+    @Test fun saysDiskNotInternetWhenItCannotWrite() {
+        val noRoom = File(tmp(), "in/wear.apk")   // 없는 폴더라 열 수 없는 파일 = 쓰기 실패
+        Fake().use { s -> assertEquals(UpdateFetcher.End.DISK, s.fetcher().download(rel, noRoom)); assertEquals(1, s.offsets.size) }
+        val full = File("/dev/full")              // 열리지만 쓰면 「공간 없음」이 나는 파일 (리눅스)
+        if (full.exists()) Fake().use { s -> assertEquals(UpdateFetcher.End.DISK, s.fetcher().download(rel, full)) }
+    }
+
+    @Test fun givesUpAfterTimeLimitEvenIfBytesTrickle() {
+        val f = tmp()
+        Fake(cut = { 2_000 }).use { s -> assertEquals(UpdateFetcher.End.NET, UpdateFetcher(s.url, 2000, 100, 700) { true }.download(rel, f)) }
+        assertTrue("받은 데까지 남아야 함: ${f.length()}", f.length() in 1 until apk.size.toLong())
+        Fake().use { s -> assertEquals(UpdateFetcher.End.OK, s.fetcher().download(rel, f)) }; assertArrayEquals(apk, f.readBytes())
     }
 }
