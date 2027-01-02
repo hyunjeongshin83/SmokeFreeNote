@@ -25,7 +25,8 @@ param(
   [string]$Date = '',
   [string]$Cloud = 'https://xaclqvveppvccdpebzsz.supabase.co/functions/v1/wear',
   [int]$SendEvery = 15,
-  [int]$PairWait = 3
+  [int]$PairWait = 3,
+  [string]$Sign = ''   # 시험용: 등록된 서명 지문 (none = 아직 등록 전)
 )
 $ErrorActionPreference = 'Continue'
 $PKG = 'kr.medit.smokefreenote'
@@ -103,11 +104,60 @@ function Connect-Watch {
   return $a
 }
 
+# 받은 APK 를 서명한 인증서의 SHA-256 지문 (APK Signature Scheme v2). 못 읽으면 빈 글자
+function Get-ApkSigner($path) {
+  try {
+    $b = [IO.File]::ReadAllBytes($path); $e = $b.Length - 22
+    while ($e -ge 0 -and [BitConverter]::ToUInt32($b, $e) -ne 0x06054b50) { $e-- }
+    $cd = [int][BitConverter]::ToUInt32($b, $e + 16)
+    if ([Text.Encoding]::ASCII.GetString($b, $cd - 16, 16) -ne 'APK Sig Block 42') { return '' }
+    $p = $cd - [int][BitConverter]::ToUInt64($b, $cd - 24)
+    while ($p -lt $cd - 24) {
+      $len = [int][BitConverter]::ToUInt64($b, $p)
+      if ([BitConverter]::ToUInt32($b, $p + 8) -eq 0x7109871a) {
+        $q = $p + 12 + 4 + 4 + 4                                   # 서명자들 · 서명자 · 서명된 자료의 길이 칸
+        $q += 4 + [int][BitConverter]::ToUInt32($b, $q) + 4        # 해시 목록을 건너뛰고 인증서 목록 길이 칸까지
+        $n = [int][BitConverter]::ToUInt32($b, $q)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        return [BitConverter]::ToString($sha.ComputeHash($b, $q + 4, $n)).Replace('-', ':')
+      }
+      $p += 8 + $len
+    }
+  } catch {}
+  return ''
+}
+
+# main 에 적힌 서명 지문 (docs/SIGN-KEY.md). 아직 등록 전이면 빈 글자
+function Get-SignWant {
+  if ($Sign) { return ($Sign -replace '^none$', '') }
+  try { $t = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/hyunjeongshin83/SmokeFreeNote/main/android/signing-cert.sha256').Content }
+  catch { Stop-With '앱 서명을 확인하지 못했어요. 아무것도 깔지 않았어요.' 'PC 인터넷을 확인하고 다시 해 주세요.' }
+  return (($t -split "`n" | Where-Object { $_ -notmatch '^#' }) -join '').Trim()
+}
+
 function Install-App($d) {
   $f = Join-Path $env:TEMP 'smokefreenote-wear-debug.apk'
   Say '[설치] 시계 앱 시험판을 받아요…'
   try { Invoke-WebRequest -UseBasicParsing -Uri $APK -OutFile $f } catch { Stop-With '시계 앱 파일을 받지 못했어요.' 'PC 인터넷을 확인하고 다시 해 주세요.' }
+  # 지우거나 깔기 전에, 받은 앱이 등록된 열쇠로 서명됐는지 봅니다 (Sourcery #168)
+  $want = Get-SignWant
+  if ($want -and (Get-ApkSigner $f) -ne $want) { Stop-With '받은 앱의 서명이 등록된 것과 달라요. 아무것도 지우거나 깔지 않았어요.' 'Claude 에게 "앱 서명이 달라요"라고 알려 주세요.' }
   $o = A -s $d install -r $f
+  # 서명이 다른 옛 판이 깔려 있으면 덮어 깔 수 없습니다. 지우면 없어지는 것을 말하고, 본인이 「지우기」라고 적었을 때만 지웁니다 (docs/SIGN-KEY.md)
+  if ($o -match 'UPDATE_INCOMPATIBLE|signatures do not match') {
+    Say '[설치] 시계에 서명이 다른 옛 판이 있어 덮어 깔 수 없어요. 옛 판을 지워야 새 판이 깔려요.'
+    Say '       없어지는 것: 시계 앱 안의 마지막 2분 움직임·맥박, 아직 클라우드로 못 보낸 기록, 앱 설정과 클라우드 연결'
+    Say '       남는 것: 이 PC 에 모은 파일, 이미 클라우드에 올라간 기록'
+    if (-not $want) { Say '       참고: 서명 열쇠를 아직 등록하기 전이라, 지금 깔면 다음 새 판 때 한 번 더 지워야 해요. 등록한 뒤에 까는 쪽이 좋아요.' }
+    if ((Read-Host '       옛 판을 지우고 새 판을 깔까요? 그러려면 「지우기」라고 적고 엔터 (그냥 엔터 = 그만두기)').Trim() -ne '지우기') { Stop-With '옛 판을 그대로 두었어요. 아무것도 바뀌지 않았어요.' '지워도 되면 같은 명령을 다시 하고 「지우기」라고 적어 주세요.' }
+    # 묻는 사이에 다른 창에서 이미 깔았을 수 있어, 지우기 직전에 한 번 더 덮어 깔아 봅니다 (Sourcery #168)
+    $o = A -s $d install -r $f
+    if ($o -match 'UPDATE_INCOMPATIBLE|signatures do not match') {
+      $u = A -s $d uninstall $PKG
+      if ($u -notmatch 'Success') { Stop-With "옛 판을 지우지 못했어요: $($u.Trim())" '시계에서 「금연·금주노트 시계」를 직접 지운 뒤 다시 해 주세요.' }
+      $o = A -s $d install -r $f
+    }
+  }
   if ($o -notmatch 'Success') { Stop-With "설치 실패: $($o.Trim())" '시계 저장 공간을 확인하거나, 시계에서 「금연·금주노트 시계」를 지운 뒤 다시 해 주세요.' }
   A -s $d shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 | Out-Null
   # 다음부터는 시계의 「새 판 확인」으로 (docs/WEAR-UPDATE.md). 시계에 허용 화면이 없을 수 있어 이어져 있는 지금 물어봅니다. 기본은 허용하지 않음

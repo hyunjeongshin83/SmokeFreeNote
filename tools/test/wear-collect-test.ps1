@@ -66,7 +66,7 @@ if (-not $sum) { Write-Host 'FAIL 정리 파일 없음'; $fail++ } else {
 # 설치: y 라고 답했을 때만 시계 앱이 자기 새 판을 설치하게 허용 (docs/WEAR-UPDATE.md)
 $ops = "$env:TEMP\fakeadb.appops"; Remove-Item -Force $ops -ErrorAction SilentlyContinue
 foreach ($ans in '', 'n', 'y') {
-  $o = ($ans | & $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode install -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 2>&1 | Out-String)
+  $o = ($ans | & $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode install -Sign none -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 2>&1 | Out-String)
   $n = 0; if (Test-Path $ops) { $n = @(Get-Content $ops).Count }
   Write-Host "설치 답 '$ans' → 허용 명령 $n 번"
   if ($o -notmatch '깔고 열었어요') { Write-Host "FAIL 설치가 끝나지 않음: $o"; $fail++ }
@@ -74,4 +74,35 @@ foreach ($ans in '', 'n', 'y') {
   if ($ans -eq 'y' -and ($n -ne 1 -or (Get-Content $ops -Raw) -notmatch 'appops set kr\.medit\.smokefreenote REQUEST_INSTALL_PACKAGES allow' -or $o -notmatch '허용했어요')) { Write-Host "FAIL y 인데 허용하지 않음: $o"; $fail++ }
 }
 Remove-Item -Force $ops -ErrorAction SilentlyContinue
+# 서명이 다른 옛 판: 「지우기」라고 적었을 때만 지우고 깔아야 함 (docs/SIGN-KEY.md)
+$un = "$env:TEMP\fakeadb.uninstall"; Remove-Item -Force $un -ErrorAction SilentlyContinue
+foreach ($ans in '', 'y', '지우기') {
+  New-Item -Force "$env:TEMP\fakeadb.oldsig" | Out-Null
+  $in = Join-Path $env:TEMP 'fakeadb.answers'; [IO.File]::WriteAllText($in, "$ans`r`nn`r`n", [Text.Encoding]::GetEncoding([Console]::InputEncoding.CodePage))
+  $o = (cmd /c "`"$PSHOME\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$here\..\wear-collect.ps1`" -Mode install -Sign none -Out `"$out`" -Adb `"$here\fakeadb.cmd`" -Address 10.0.0.5:40001 < `"$in`" 2>&1" | Out-String)
+  $n = 0; if (Test-Path $un) { $n = @(Get-Content $un).Count }
+  Write-Host "옛 판 답 '$ans' → 지운 횟수 $n"
+  if ($ans -ne '지우기' -and ($n -ne 0 -or $o -match '깔고 열었어요' -or $o -notmatch '그대로 두었어요')) { Write-Host "FAIL 묻지 않고 지우거나 깔았음: $o"; $fail++ }
+  if ($ans -eq '지우기' -and ($n -ne 1 -or (Get-Content $un -Raw) -notmatch 'uninstall kr\.medit\.smokefreenote' -or $o -notmatch '깔고 열었어요')) { Write-Host "FAIL 지우고 깔지 못함: $o"; $fail++ }
+  if ($o -notmatch '없어지는 것') { Write-Host 'FAIL 없어지는 것을 말하지 않음'; $fail++ }
+}
+# 묻는 사이에 다른 창에서 새 판이 깔렸으면 지우지 않음 (Sourcery #168)
+Remove-Item -Force $un -ErrorAction SilentlyContinue
+New-Item -Force "$env:TEMP\fakeadb.oldsig" | Out-Null; New-Item -Force "$env:TEMP\fakeadb.race" | Out-Null
+$o = (cmd /c "`"$PSHOME\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$here\..\wear-collect.ps1`" -Mode install -Sign none -Out `"$out`" -Adb `"$here\fakeadb.cmd`" -Address 10.0.0.5:40001 < `"$in`" 2>&1" | Out-String)
+if ((Test-Path $un) -or $o -notmatch '깔고 열었어요') { Write-Host "FAIL 새로 깔린 앱을 지움: $o"; $fail++ } else { Write-Host '묻는 사이 깔린 새 판은 지우지 않음' }
+# 받은 앱의 서명: 안드로이드 apksigner 가 읽은 지문과 같으면 깔고, 다르면 깔지도 지우지도 않음
+$apk = Join-Path $env:TEMP 'smokefreenote-wear-debug.apk'
+$tool = Get-ChildItem "$env:ANDROID_HOME\build-tools\*\apksigner.bat" | Sort-Object FullName | Select-Object -Last 1
+$hex = ((& $tool.FullName verify --print-certs $apk 2>$null | Out-String) -replace '(?s).*?certificate SHA-256 digest: ([0-9a-f]{64}).*', '$1').ToUpper()
+$fp = ($hex -split '(..)' | Where-Object { $_ }) -join ':'
+Write-Host "apksigner 지문 $fp"
+foreach ($c in @($fp, 1), @(('00:' * 31 + '00'), 0)) {
+  New-Item -Force "$env:TEMP\fakeadb.oldsig" | Out-Null; Remove-Item -Force $un, "$env:TEMP\fakeadb.install" -ErrorAction SilentlyContinue
+  $o = (cmd /c "`"$PSHOME\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$here\..\wear-collect.ps1`" -Mode install -Sign $($c[0]) -Out `"$out`" -Adb `"$here\fakeadb.cmd`" -Address 10.0.0.5:40001 < `"$in`" 2>&1" | Out-String)
+  $did = (Test-Path $un) -or (Test-Path "$env:TEMP\fakeadb.install")
+  if ($c[1] -and $o -notmatch '깔고 열었어요') { Write-Host "FAIL 같은 서명인데 못 깔음: $o"; $fail++ }
+  if (-not $c[1] -and ($did -or $o -notmatch '서명이 등록된 것과 달라요')) { Write-Host "FAIL 다른 서명인데 지우거나 깔음: $o"; $fail++ }
+}
+Remove-Item -Force $un, "$env:TEMP\fakeadb.install", "$env:TEMP\fakeadb.oldsig", "$env:TEMP\fakeadb.answers" -ErrorAction SilentlyContinue
 if ($fail) { Write-Host "실패 $fail"; exit 1 } else { Write-Host '이상 없음'; exit 0 }

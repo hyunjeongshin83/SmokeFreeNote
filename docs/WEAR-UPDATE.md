@@ -3,6 +3,8 @@
 대표님 질문 「블루투스 디버깅신호로 깔아주시면 안되나요」(2027-01-02). 블루투스 디버깅은 Wear OS 3 부터 없어져서 되지 않습니다
 ([공식 문서](https://developer.android.com/training/wearables/get-started/debugging)). 대신 **한 번만 PC 로 깔면, 그다음 새 판은 시계 혼자** 받습니다.
 
+> **먼저 할 것:** 앱 서명 열쇠를 한 번 등록해야 합니다([SIGN-KEY.md](SIGN-KEY.md)). 등록 전에는 판마다 서명이 달라 시계가 새 판을 거절합니다.
+
 ## 되는 것과 안 되는 것
 
 | | PC 없이 되나 | 까닭 |
