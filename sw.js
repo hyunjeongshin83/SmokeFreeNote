@@ -9,6 +9,7 @@ self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.a
 self.addEventListener("fetch",e=>{
   const req=e.request; if(req.method!=="GET")return;
   const u=new URL(req.url);
+  if(/\/wear\/signkey\.(html|js)$/.test(u.pathname)) return; // 서명 열쇠 화면: 늘 서버의 지금 판만 (옛 사본을 쓰지 않음 · Sourcery #170)
   if(u.origin!==self.location.origin){ e.respondWith(fetch(req).catch(()=>own(req))); return; } // 글꼴 등 외부: 네트워크 우선
   // HTML: 네트워크 우선(항상 최신), 오프라인 시 캐시
   if(req.mode==="navigate"){
