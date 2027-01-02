@@ -90,6 +90,13 @@ class UpdateCoreTest {
         Fake().use { s -> val f = tmp(); var n = 0; assertEquals(UpdateFetcher.End.STOPPED, s.fetcher().download(rel, f, { n < 3 }) { n++ }); assertTrue(f.length() < apk.size) }
     }
 
+    /** 읽기가 막혀 있는 동안 그만두면, 늦게 온 바이트를 파일에 쓰지 않아야 다음 받기와 겹치지 않습니다 (Codex #167) */
+    @Test fun lateBytesAreNotWrittenAfterStop() {
+        Fake().use { s -> val f = tmp(); f.writeBytes(apk.copyOf(1000)); var calls = 0
+            assertEquals(UpdateFetcher.End.STOPPED, s.fetcher().download(rel, f, { ++calls < 3 }))   // 1 시작 · 2 읽기 전 · 3 읽은 뒤
+            assertEquals(1000L, f.length()) }
+    }
+
     @Test fun followsOnlyKnownHosts() {
         val ok = UpdateFetcher::class.java.getDeclaredField("hostOk").let { f -> f.isAccessible = true; @Suppress("UNCHECKED_CAST") (f.get(UpdateFetcher()) as (URL) -> Boolean) }
         for (u in listOf("https://github.com/a", "https://objects.githubusercontent.com/a", "https://release-assets.githubusercontent.com/a")) assertTrue(u, ok(URL(u)))

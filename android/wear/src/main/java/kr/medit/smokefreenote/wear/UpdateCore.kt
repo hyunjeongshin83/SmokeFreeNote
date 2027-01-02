@@ -59,6 +59,7 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
                         c.inputStream.use { i -> while (true) {
                             if (!go()) return End.STOPPED
                             val k = i.read(b); if (k < 0) break
+                            if (!go()) return End.STOPPED   // 읽는 동안 그만뒀으면 쓰지 않습니다
                             n += k; if (n > r.size) { out.close(); f.delete(); return End.BAD }   // 안내보다 크면 더 받지 않습니다
                             out.write(b, 0, k); onBytes(n)
                         } }

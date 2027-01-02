@@ -18,6 +18,7 @@ import android.widget.Button
 import android.widget.TextView
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Executors
 
 /**
  * 시계에서 새 판 받기 (2027-01-02 · docs/WEAR-UPDATE.md). PC·디버깅 없이 이 앱이 자기 새 판만 받아 설치 화면을 띄웁니다.
@@ -31,6 +32,8 @@ class Update(private val a: Activity) {
     val text = TextView(a).apply { gravity = Gravity.CENTER; textSize = 13f }
     val button = Button(a).apply { setOnClickListener { press() } }
     private val fetch = UpdateFetcher()
+    /** 한 번에 한 가지만. 그만둔 받기가 완전히 끝난 뒤에 다음 받기가 시작돼, 같은 파일을 둘이 쓰지 않습니다 (Codex #167) */
+    private val work = Executors.newSingleThreadExecutor()
     private val dir = File(a.cacheDir, "update")
     private val mine: PackageInfo = a.packageManager.getPackageInfo(a.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
     private var step = Step.IDLE
@@ -57,7 +60,7 @@ class Update(private val a: Activity) {
 
     private fun check() {
         val my = ++job; show(Step.BUSY, "확인하는 중…", "그만두기")
-        Thread {
+        work.execute {
             val r = fetch.latest()
             ui(my) {
                 found = r
@@ -67,12 +70,12 @@ class Update(private val a: Activity) {
                     else -> show(Step.FOUND, "새 판 ${r.name} 이 있어요 (${"%.1f".format(r.size / 1048576.0)}MB). 와이파이가 없으면 휴대폰 블루투스로 받아서 몇 분 걸릴 수 있어요", "받기")
                 }
             }
-        }.start()
+        }
     }
 
     private fun download(r: Release) {
         val my = ++job; show(Step.BUSY, "받는 중…", "그만두기")
-        Thread {
+        work.execute {
             val wake = a.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "smokefree:update").apply { setReferenceCounted(false); acquire(15 * 60_000L) }
             val end = try {
                 dir.mkdirs(); dir.listFiles()?.filter { it != file(r) }?.forEach { it.delete() }
@@ -88,7 +91,7 @@ class Update(private val a: Activity) {
                     else -> { file(r).delete(); show(Step.IDLE, "받은 파일이 맞지 않아 지웠어요. 잠시 뒤 다시 해 주세요", "새 판 확인") }
                 }
             }
-        }.start()
+        }
     }
 
     /** 같은 앱 · 안내와 같은 판 · 지금보다 높은 판 · 같은 서명 (안드로이드도 설치할 때 서명을 다시 봅니다) */
@@ -107,7 +110,7 @@ class Update(private val a: Activity) {
             } catch (_: ActivityNotFoundException) {}   // 허용 화면이 없는 시계: 그대로 넘겨 보고, 안 되면 아래 onStatus 가 PC 방법을 알립니다
         }
         val my = ++job; show(Step.INSTALLING, "설치 화면을 여는 중…", "그만두기")
-        Thread {
+        work.execute {
             val pi = a.packageManager.packageInstaller
             pi.mySessions.forEach { try { pi.abandonSession(it.sessionId) } catch (_: Exception) {} }
             var id = -1
@@ -126,7 +129,7 @@ class Update(private val a: Activity) {
                 if (id >= 0) try { pi.abandonSession(id) } catch (_: Exception) {}
                 ui(my) { failed(e is SecurityException) }
             }
-        }.start()
+        }
     }
 
     private fun onStatus(i: Intent) {
@@ -143,7 +146,7 @@ class Update(private val a: Activity) {
         if (blocked || !a.packageManager.canRequestPackageInstalls()) "이 시계가 설치를 막았어요. 설정에서 이 앱의 설치 허용을 켜거나, PC 에서 한 번 허용해 주세요"
         else "설치하지 못했어요. 시계 저장 공간을 확인하고 다시 눌러 주세요", "설치")
 
-    fun stop() { job++; if (current === this) current = null }
+    fun stop() { job++; work.shutdown(); if (current === this) current = null }
 
     companion object {
         private var current: Update? = null   // 화면 스레드에서만 (방송도 화면 스레드로 옵니다)
