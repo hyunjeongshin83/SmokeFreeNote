@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # (원본, 앱 안 이름) — 앱 본체는 index.html 이름으로도 넣는다 (MainActivity 가 assets/index.html 을 띄우고, sw.js 의 목록은 SmokeFree_app.html 도 찾는다)
-FILES = [("SmokeFree_app.html", "index.html"), ("SmokeFree_app.html", "SmokeFree_app.html"),
+FILES = [("SmokeFree_app.html", "index.html"), ("SmokeFree_app.html", "SmokeFree_app.html"), ("closed.js", "closed.js"), ("closed.html", "closed.html"),
          ("manifest.webmanifest", "manifest.webmanifest"), ("sw.js", "sw.js"),
          ("icon-192.png", "icon-192.png"), ("icon-512.png", "icon-512.png"), ("icon-512-maskable.png", "icon-512-maskable.png"),
          ("apple-touch-icon.png", "apple-touch-icon.png"), ("favicon-32.png", "favicon-32.png"),
