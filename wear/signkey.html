@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#08090C">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<title>앱 서명 열쇠 등록</title>
+<link rel="icon" href="../favicon-32.png">
+<style>
+:root{--bg:#08090C;--card:#0E1116;--line:#232934;--ink:#F2F4F8;--ink2:#B4BCCB;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:560px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:24px;line-height:1.3;margin:0 0 8px}p{margin:0 0 12px;color:var(--ink2)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:16px 0}
+button,a.go{font:inherit;font-weight:600;color:#fff;background:#1F5FA8;border:1px solid #1F5FA8;border-radius:10px;min-height:48px;width:100%;padding:8px 16px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #8FC1F7;outline-offset:2px}
+ol{margin:0;padding-left:1.4em}li{margin:0 0 20px}li:last-child{margin:0}li p{margin:0 0 8px;color:var(--ink)}
+#msg{min-height:3.2em;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>앱 서명 열쇠 등록</h1>
+<p>한 번만 하면 돼요. 이 휴대폰에서 열쇠를 만들고, 직접 GitHub에 넣습니다. 이 화면은 열쇠를 저장하거나 보내지 않아요.</p>
+<button id="make">열쇠 만들기</button>
+<p id="msg" role="status" style="margin-top:12px"></p>
+<section class="card" id="steps" hidden>
+<ol>
+<li><p>GitHub 화면을 새 탭으로 열고, 필요하면 로그인하세요.</p><a class="go" href="https://github.com/hyunjeongshin83/SmokeFreeNote/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">GitHub 열기</a></li>
+<li><p>이 탭으로 돌아와 이름을 복사해 <b>Name</b> 칸에 붙여 넣으세요.</p><button id="name">이름 복사</button></li>
+<li><p>다시 돌아와 열쇠를 복사해 <b>Secret</b> 칸에 붙여 넣고 <b>Add secret</b>을 누르세요. 다른 곳에는 붙여 넣지 마세요.</p><button id="key">열쇠 복사</button></li>
+<li><p>저장됐으면 눌러서 클립보드를 비우세요.</p><button id="done">넣었어요</button></li>
+</ol>
+</section>
+<section class="card" id="after" hidden>
+<p style="margin:0">키보드의 클립보드 목록에 긴 글자가 남아 있으면 그것도 지워 주세요.</p>
+</section>
+<noscript><p>자바스크립트를 켜야 열쇠를 만들 수 있어요.</p></noscript>
+</main>
+<script type="module" src="signkey.js"></script>
+</body>
+</html>

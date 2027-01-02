@@ -15,6 +15,11 @@ if [ -z "${KS:-}" ]; then
 fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 printf '%s' "$KS" | tr -d '[:space:]' | base64 -d > "$tmp/in.p12" 2>/dev/null || bad "DEBUG_KEYSTORE_B64 를 풀지 못했어요. 붙여 넣은 값이 잘렸을 수 있어요"
+# 휴대폰 화면(wear/signkey.html)에서 만든 키는 PEM 이라 같은 꼴로 바꿉니다
+if [ "$(head -c 10 "$tmp/in.p12" | tr -d '\0')" = "-----BEGIN" ]; then
+  mv "$tmp/in.p12" "$tmp/in.pem"
+  openssl pkcs12 -export -in "$tmp/in.pem" -out "$tmp/in.p12" -name androiddebugkey -passout pass:android >/dev/null 2>&1 || bad "DEBUG_KEYSTORE_B64 를 키로 읽지 못했어요. 붙여 넣은 값이 잘렸을 수 있어요"
+fi
 # 윈도우에서 만든 키는 이름이 제각각이라, 하나뿐인 개인 키를 안드로이드가 찾는 이름으로 옮깁니다
 # (LC_ALL=C: 어느 언어에서도 PrivateKeyEntry 로 찍히게)
 list=$(LC_ALL=C keytool -J-Duser.language=en -list -keystore "$tmp/in.p12" -storepass android 2>/dev/null) || bad "DEBUG_KEYSTORE_B64 를 키로 읽지 못했어요"

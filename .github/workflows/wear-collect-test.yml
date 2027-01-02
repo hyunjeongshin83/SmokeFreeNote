@@ -1,7 +1,7 @@
 name: 윈도우 시계 기록 모으기 시험
 on:
   pull_request:
-    paths: ['tools/wear-collect.ps1', 'tools/sign-key.ps1', 'tools/ci/**', 'tools/wear.sh', 'tools/test/**', '.github/workflows/wear-collect-test.yml']
+    paths: ['tools/wear-collect.ps1', 'tools/sign-key.ps1', 'tools/ci/**', 'wear/signkey.*', 'tools/wear.sh', 'tools/test/**', '.github/workflows/wear-collect-test.yml']
   push:
     branches: ['wear-windows', 'wear-collect-termux']
 jobs:
@@ -29,3 +29,5 @@ jobs:
         run: TZ=Asia/Seoul bash tools/test/wear-collect-test.sh
       - name: wear.sh phone 을 가짜 adb·가짜 서버로 시험
         run: TZ=Asia/Seoul bash tools/test/wear-phone-test.sh
+      - name: 휴대폰 화면이 만든 서명 열쇠로 빌드가 늘 같은 서명을 하는지 시험
+        run: node tools/test/sign-key-page-test.mjs "$RUNNER_TEMP/sk" && bash tools/test/sign-key-test.sh "$RUNNER_TEMP/sk"
