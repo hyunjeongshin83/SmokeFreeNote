@@ -38,7 +38,15 @@
 6. 시계에서 「금연·금주노트 시계」를 열고 켜기 → 활동 인식 허용
 7. 휴대폰 화면의 「금주노트」 아이콘으로 열어(앱을 닫아 둔 동안 받은 손 움직임도 금주노트가 먼저 받습니다) 도움 탭 「시계로 묻기」에서 「시계가 보내면 물어보기」 켜기
 
-## 휴대폰만으로 깔기 (Termux · 한 줄)
+## 윈도우 PC 로 깔기 (한 줄 · 먼저 권함)
+
+시계 무선 디버깅을 켜고 PowerShell 에 붙여 넣으세요. adb 가 없으면 받는 곳(구글 공식 페이지)을 알려 주고 멈춥니다. 휴대폰에는 아무것도 깔지 않습니다.
+
+```
+iwr -UseBasicParsing https://raw.githubusercontent.com/hyunjeongshin83/SmokeFreeNote/main/tools/wear-collect.ps1 -OutFile $HOME\wear-collect.ps1; powershell -ExecutionPolicy Bypass -File $HOME\wear-collect.ps1 -Mode install
+```
+
+## 휴대폰만으로 깔기 (Termux 를 이미 쓰는 사람만)
 
 컴퓨터 없이 휴대폰 Termux 에서 깔 수 있습니다. 시계 무선 디버깅을 켠 뒤 Termux 에 붙여 넣으세요.
 

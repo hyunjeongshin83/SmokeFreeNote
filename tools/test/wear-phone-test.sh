@@ -45,16 +45,7 @@ printf '@maker samsung\n  enabled: false\nCurrent Battery Service state:\n  stat
 grep -rqE "우리집|aa:bb|192\.168" "$HOME" "$work/out" && f "와이파이 이름이나 주소가 남음"
 
 # 올리기: 가짜 서버
-cat > "$work/srv.mjs" <<'S'
-import http from "node:http"; import fs from "node:fs"; let polls = 0, n = 0; const T = "a".repeat(64), D = process.env.FAKE, rows = new Map();
-http.createServer((q, s) => { let b = ""; q.on("data", d => b += d).on("end", () => { const j = JSON.parse(b), out = (c, o) => { s.writeHead(c, { "Content-Type": "application/json" }); s.end(JSON.stringify(o)); };
-  if (j.action === "pair_start") return out(200, { ok: true, code: "012345", secret: "b".repeat(64), expires_in: 600 });
-  if (j.action === "pair_poll") return out(200, ++polls < 3 ? { ok: true, status: "waiting" } : { ok: true, token: T, status: "linked" });
-  if (q.headers.authorization !== "Bearer " + T || fs.existsSync(D + "/revoked")) return out(401, { ok: false });
-  if (++n === 2) return q.socket.destroy();   // 한 번은 답 없이 끊김
-  for (const r of j.rows) { if (r.length !== 12) return out(400, {}); rows.set(r[0], r); } fs.writeFileSync(D + "/got", JSON.stringify([...rows.values()])); out(200, { ok: true }); }); }).listen(18765, "127.0.0.1");
-S
-node "$work/srv.mjs" & srv=$!; trap 'kill $srv 2>/dev/null' EXIT
+node "$here/fake-cloud.mjs" & srv=$!; trap 'kill $srv 2>/dev/null' EXIT
 for i in $(seq 1 100); do (exec 3<>/dev/tcp/127.0.0.1/18765) 2>/dev/null && break; sleep 0.2; done   # 서버가 늦게 떠도 기다림 (CI 에서 1초로는 모자랐음)
 export WEAR_CLOUD_URL=http://127.0.0.1:18765/ WEAR_PAIR_WAIT=0.1 WEAR_SEND_EVERY=2
 dump samsung -91 2147483647 -345; IV=1.1 run "y\n" 7
