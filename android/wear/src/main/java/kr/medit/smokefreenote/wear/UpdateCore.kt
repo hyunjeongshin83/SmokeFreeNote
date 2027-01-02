@@ -28,10 +28,10 @@ data class Release(val code: Int, val name: String, val size: Long, val sha256: 
     }
 }
 
-class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int = 30_000, private val pauseMs: Long = 3_000, private val maxMs: Long = 20 * 60_000L,
+class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int = 30_000, private val pauseMs: Long = 3_000, private val maxMs: Long = MAX_MS,
                     private val hostOk: (URL) -> Boolean = { it.protocol == "https" && (it.host == "github.com" || it.host.endsWith(".githubusercontent.com")) }) {
     enum class End { OK, NET, BAD, DISK, STOPPED }
-    private class DiskFull(e: IOException) : IOException(e)
+    private class CantWrite(e: IOException) : IOException(e)
 
     /** 안내를 읽습니다. 인터넷이 안 되거나 모양이 다르면 null */
     fun latest(): Release? = try {
@@ -41,7 +41,7 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
 
     /**
      * f 에 받습니다. 끊기면 잠깐 쉬고 받은 데부터 잇고, 연달아 TRIES 번 한 바이트도 못 받거나 maxMs 를 넘기면 NET (받은 것은 남겨 다음에 이어 받음).
-     * 시계에 쓸 자리가 없으면 DISK.
+     * 시계에 파일을 쓰지 못하면 DISK (자리 부족이 가장 흔하지만 그것만은 아님).
      * 크기나 sha256 이 다르면 지우고 BAD. go 가 false 면 STOPPED.
      */
     fun download(r: Release, f: File, go: () -> Boolean = { true }, onBytes: (Long) -> Unit = {}): End {
@@ -68,9 +68,10 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
                             disk { out.write(b, 0, k) }; onBytes(n)
                             if (late()) return End.NET
                         } }
+                        disk { out.close() }   // 닫을 때에야 드러나는 저장 실패도 인터넷 탓으로 돌리지 않게 (Sourcery #169)
                     }
                 } finally { c.disconnect() }
-            } catch (_: DiskFull) { return End.DISK } catch (_: IOException) {}
+            } catch (_: CantWrite) { return End.DISK } catch (_: IOException) {}
             if (f.length() > before) dry = 0 else if (++dry >= TRIES) return End.NET
             if (f.length() < r.size) { var w = pauseMs; while (w > 0 && go()) { Thread.sleep(minOf(w, 200L)); w -= 200 } }
         }
@@ -78,7 +79,7 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
         return End.OK
     }
 
-    private fun <T> disk(f: () -> T): T = try { f() } catch (e: IOException) { throw DiskFull(e) }
+    private fun <T> disk(f: () -> T): T = try { f() } catch (e: IOException) { throw CantWrite(e) }
 
     /** 넘겨주기(redirect)는 정해 둔 곳으로만 따라갑니다 */
     private fun open(from: String, offset: Long): HttpURLConnection {
@@ -101,6 +102,7 @@ class UpdateFetcher(private val base: String = BASE, private val timeoutMs: Int 
         const val BASE = "https://github.com/hyunjeongshin83/SmokeFreeNote/releases/download/apk-latest/"
         const val INFO = "smokefreenote-wear.json"; const val APK = "smokefreenote-wear-debug.apk"
         const val TRIES = 4
+        const val MAX_MS = 20 * 60_000L
         fun sha256(f: File): String {
             val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(64 * 1024)
             f.inputStream().use { while (true) { val n = it.read(b); if (n < 0) break; d.update(b, 0, n) } }
