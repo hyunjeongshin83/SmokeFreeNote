@@ -46,6 +46,10 @@
 iwr -UseBasicParsing https://raw.githubusercontent.com/hyunjeongshin83/SmokeFreeNote/main/tools/wear-collect.ps1 -OutFile $HOME\wear-collect.ps1; powershell -ExecutionPolicy Bypass -File $HOME\wear-collect.ps1 -Mode install
 ```
 
+## 다음 판부터는 시계에서 (0.4 부터)
+
+0.4 이상을 한 번 깔면, 그 뒤로는 PC 없이 시계 앱 맨 아래 「새 판 확인」으로 받습니다. 설치는 늘 시계 화면에서 직접 누릅니다 — [WEAR-UPDATE.md](WEAR-UPDATE.md). 실제 시계로는 아직 확인하지 못했습니다.
+
 ## 휴대폰만으로 깔기 (Termux 를 이미 쓰는 사람만)
 
 컴퓨터 없이 휴대폰 Termux 에서 깔 수 있습니다. 시계 무선 디버깅을 켠 뒤 Termux 에 붙여 넣으세요.

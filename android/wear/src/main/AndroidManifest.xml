@@ -5,7 +5,9 @@
     <!-- 가속도는 권한이 필요 없습니다. 화면이 꺼져도 모으려면 앞쪽 서비스(건강 종류)가 필요하고, 그 종류는 활동 인식 권한을 요구합니다.
          위치·마이크는 쓰지 않습니다. 가속도는 시계 안에서만 쓰고(Gesture.kt), 휴대폰에는 사람이 고른 답만 갑니다.
          심박(BODY_SENSORS)은 사람이 허용했을 때만 읽고, 휴대폰으로 보내지 않습니다.
-         인터넷은 「클라우드로 보내기」를 사람이 켰을 때만 씁니다(기본 꺼짐 · Cloud.kt): 10초마다 줄인 움직임·맥박 숫자만 본인 서버로. -->
+         인터넷은 두 때만 씁니다. 「클라우드로 보내기」를 사람이 켰을 때(기본 꺼짐 · Cloud.kt): 10초마다 줄인 움직임·맥박 숫자만 본인 서버로.
+         「새 판 확인」을 사람이 눌렀을 때(Update.kt): 공개 배포 파일을 받기만 합니다.
+         설치 요청 권한은 이 앱의 새 판에만 씁니다. 묻지 않고 설치하는 권한(UPDATE_PACKAGES_WITHOUT_USER_ACTION)은 일부러 넣지 않습니다. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
@@ -15,6 +17,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -33,10 +36,12 @@
         </activity>
 
         <service android:name=".SenseService" android:exported="false" android:foregroundServiceType="health" />
-        <!-- 시계를 다시 켰을 때 켜 두었던 모으기를 잇습니다 -->
+        <!-- 시계를 다시 켰을 때와 새 판을 설치했을 때, 켜 두었던 모으기를 잇습니다 -->
         <receiver android:name=".BootReceiver" android:exported="false">
-            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
+        <!-- 새 판 설치 결과를 시스템에게서 받습니다 (밖에서 부를 수 없음 · Update.kt) -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
         <!-- 「드셨나요?」 알림에서 고른 답을 받습니다 (밖에서 부를 수 없음 · Ask.kt) -->
         <receiver android:name=".AnswerReceiver" android:exported="false" />
         <!-- 휴대폰이 답을 저장한 뒤 보내는 「받았어요」를 받습니다. 이것을 받아야 보낸 것으로 칩니다 (Ask.kt · AckListener) -->
