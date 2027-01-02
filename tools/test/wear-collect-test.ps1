@@ -63,4 +63,15 @@ if (-not $sum) { Write-Host 'FAIL 정리 파일 없음'; $fail++ } else {
   if ($lines[0] -notmatch '맥박평균') { Write-Host 'FAIL 머리줄'; $fail++ }
   if (-not ($lines | Select-Object -Skip 1 | Where-Object { ($_ -split ',')[7] -match '^\d+$' })) { Write-Host 'FAIL 맥박 평균 칸이 비었음'; $fail++ }
 }
+# 설치: y 라고 답했을 때만 시계 앱이 자기 새 판을 설치하게 허용 (docs/WEAR-UPDATE.md)
+$ops = "$env:TEMP\fakeadb.appops"; Remove-Item -Force $ops -ErrorAction SilentlyContinue
+foreach ($ans in '', 'n', 'y') {
+  $o = ($ans | & $PSHOME\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$here\..\wear-collect.ps1" -Mode install -Out $out -Adb "$here\fakeadb.cmd" -Address 10.0.0.5:40001 2>&1 | Out-String)
+  $n = 0; if (Test-Path $ops) { $n = @(Get-Content $ops).Count }
+  Write-Host "설치 답 '$ans' → 허용 명령 $n 번"
+  if ($o -notmatch '깔고 열었어요') { Write-Host "FAIL 설치가 끝나지 않음: $o"; $fail++ }
+  if ($ans -ne 'y' -and $n -ne 0) { Write-Host 'FAIL y 가 아닌데 허용함'; $fail++ }
+  if ($ans -eq 'y' -and ($n -ne 1 -or (Get-Content $ops -Raw) -notmatch 'appops set kr\.medit\.smokefreenote REQUEST_INSTALL_PACKAGES allow' -or $o -notmatch '허용했어요')) { Write-Host "FAIL y 인데 허용하지 않음: $o"; $fail++ }
+}
+Remove-Item -Force $ops -ErrorAction SilentlyContinue
 if ($fail) { Write-Host "실패 $fail"; exit 1 } else { Write-Host '이상 없음'; exit 0 }

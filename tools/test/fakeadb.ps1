@@ -4,7 +4,9 @@ if ($a.Count -ge 2 -and $a[0] -eq '-s') { $dev = $a[1]; $a = $a[2..($a.Count - 1
 switch ($a[0]) {
   'devices' { "List of devices attached"; if (Test-Path "$env:TEMP\fakeadb.on") { "10.0.0.5:40001`tdevice" }; if (Test-Path "$env:TEMP\fakeadb.phone") { "FAKEPHONE`tdevice" }; exit 0 }
   'connect' { New-Item -Force "$env:TEMP\fakeadb.on" | Out-Null; "connected to $($a[1])"; exit 0 }
+  'install' { 'Success'; exit 0 }
   'shell' {
+    if ($a[1] -eq 'appops') { if ($a[2] -eq 'set') { Add-Content "$env:TEMP\fakeadb.appops" ($a -join ' ') } elseif (Test-Path "$env:TEMP\fakeadb.appops") { "$($a[4]): allow" } else { "$($a[4]): default" }; exit 0 }
     if ("$($a[1])" -like 'getprop *') { if ($dev -eq 'FAKEPHONE') { 'phone' } else { 'nosdcard,watch' }; exit 0 }
     if ("$($a[1])" -like 'echo @maker*') { Get-Content "$env:TEMP\fakeadb.phone" -Encoding UTF8; exit 0 }
     if ($a[1] -eq 'run-as') { "uid=10123($($a[2])) gid=10123"; exit 0 }

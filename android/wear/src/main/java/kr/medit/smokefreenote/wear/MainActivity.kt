@@ -19,6 +19,7 @@ import android.widget.TextView
  * 켜면 SenseService 가 손목 가속도를 시계 안의 Gesture.kt 에 넣고, 컵을 입에 가져가는 듯한 동작이 이어지면
  * Ask.kt 가 진동과 함께 「드셨나요?」를 묻습니다(소주·맥주·탄산·단 것·아니에요). 고른 답만 휴대폰 금주노트로 갑니다.
  * 시계는 판정하지 않습니다. 끄면 아직 휴대폰으로 못 보낸 답도 지웁니다.
+ * 맨 아래 「새 판 확인」은 PC 없이 이 앱의 새 판을 받아 설치 화면을 띄웁니다 (Update.kt).
  * 「클라우드로 보내기」(기본 꺼짐)는 무엇이 어디로 가는지 먼저 보이고, 본인이 기록 화면에서 여섯 자리 숫자로 허락해야 켜집니다 (Cloud.kt).
  */
 class MainActivity : Activity() {
@@ -27,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var askBtn: Button
     private lateinit var cloudText: TextView
     private lateinit var cloudBtn: Button
+    private lateinit var update: Update
     /** 클라우드 단계: 0 평소 · 1 설명 보는 중 · 2 숫자 띄우고 기다리는 중 */
     private var step = 0
     private var askedHr = false
@@ -39,10 +41,11 @@ class MainActivity : Activity() {
         askBtn = Button(this).apply { setOnClickListener { Ask.setOn(this@MainActivity, !Ask.isOn(this@MainActivity)); if (!Ask.isOn(this@MainActivity)) Ask.cancel(this@MainActivity); draw() } }
         cloudText = TextView(this).apply { gravity = Gravity.CENTER; textSize = 13f }
         cloudBtn = Button(this).apply { setOnClickListener { cloudStep() } }
+        update = Update(this)
         val side = (resources.displayMetrics.widthPixels * 0.09).toInt(); val top = (resources.displayMetrics.heightPixels * 0.16).toInt()   // 둥근 화면에서 잘리지 않게
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(side, top, side, top)
-            addView(status); addView(toggle); addView(askBtn); addView(cloudText); addView(cloudBtn)
+            addView(status); addView(toggle); addView(askBtn); addView(cloudText); addView(cloudBtn); addView(update.text); addView(update.button)
         }) })
     }
 
@@ -53,7 +56,7 @@ class MainActivity : Activity() {
             && (SenseService.lastHr == 0L || SystemClock.elapsedRealtime() - SenseService.lastHr > 60_000L)) startForegroundService(Intent(this, SenseService::class.java))
     }
 
-    override fun onDestroy() { tryNo++; if (step == 2) Cloud.off(this); super.onDestroy() }
+    override fun onDestroy() { update.stop(); tryNo++; if (step == 2) Cloud.off(this); super.onDestroy() }
 
     private fun draw() {
         val on = SenseService.isOn(this)

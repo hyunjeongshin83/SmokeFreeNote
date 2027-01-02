@@ -1,0 +1,8 @@
+import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
+const R = p => readFileSync(new URL("../" + p, import.meta.url), "utf8"); const W = "android/wear/src/main/";
+const M = R(W + "AndroidManifest.xml"), U = R(W + "java/kr/medit/smokefreenote/wear/Update.kt"), C = R(W + "java/kr/medit/smokefreenote/wear/UpdateCore.kt"), Y = R(".github/workflows/android-build.yml"), P = R("tools/wear-collect.ps1");
+test("묻지 않고 설치하는 권한을 쓰지 않고, 늘 시계 화면에서 묻는다", () => { const uses = [...M.matchAll(/<uses-permission android:name="([^"]+)"/g)].map(m => m[1]); assert.ok(uses.includes("android.permission.REQUEST_INSTALL_PACKAGES")); assert.ok(!uses.some(p => /WITHOUT_USER_ACTION/.test(p))); assert.match(U, /setRequireUserAction\(PackageInstaller\.SessionParams\.USER_ACTION_REQUIRED\)/); assert.ok(!/USER_ACTION_NOT_REQUIRED/.test(U)); });
+test("설치 결과를 받는 곳은 밖에서 부를 수 없다", () => assert.match(M, /android:name="\.UpdateReceiver" android:exported="false"/));
+test("같은 앱·더 높은 판·같은 서명만 설치로 넘긴다", () => { for (const s of ["i.packageName == a.packageName", "i.longVersionCode > mine.longVersionCode", "signers(i) == signers(mine)"]) assert.ok(U.includes(s), s); });
+test("시계·배포·PC 가 같은 파일 이름을 쓴다", () => { const base = C.match(/BASE = "([^"]+)"/)[1], info = C.match(/INFO = "([^"]+)"/)[1], apk = C.match(/APK = "([^"]+)"/)[1]; assert.ok(Y.includes(`wear/${info} --repo`)); assert.ok(Y.includes(`upload apk-latest ${apk} `)); assert.ok(P.includes(`'${base}${apk}'`)); });
+test("PC 에서는 y 라고 답했을 때만 이 앱 하나에 허용한다", () => { assert.match(P, /if \(\$y -match '\^\[yYㅛ\]\$'\) \{[^}]*appops set \$PKG REQUEST_INSTALL_PACKAGES allow/s); assert.equal(P.match(/appops set/g).length, 1); });

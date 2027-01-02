@@ -110,6 +110,12 @@ function Install-App($d) {
   $o = A -s $d install -r $f
   if ($o -notmatch 'Success') { Stop-With "설치 실패: $($o.Trim())" '시계 저장 공간을 확인하거나, 시계에서 「금연·금주노트 시계」를 지운 뒤 다시 해 주세요.' }
   A -s $d shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 | Out-Null
+  # 다음부터는 시계의 「새 판 확인」으로 (docs/WEAR-UPDATE.md). 시계에 허용 화면이 없을 수 있어 이어져 있는 지금 물어봅니다. 기본은 허용하지 않음
+  $y = (Read-Host '[새 판] 다음부터 PC 없이 시계에서 이 앱의 새 판을 받게 허용할까요? 설치할 때마다 시계에서 직접 눌러야 돼요 (y/N)').Trim()
+  if ($y -match '^[yYㅛ]$') {
+    A -s $d shell appops set $PKG REQUEST_INSTALL_PACKAGES allow | Out-Null
+    if ((A -s $d shell appops get $PKG REQUEST_INSTALL_PACKAGES) -match 'allow') { Say '[새 판] 허용했어요. 다음부터 시계 앱 맨 아래 「새 판 확인」을 누르세요.' } else { Say '[새 판] 허용되지 않았어요. 시계에서 「새 판 확인」을 누를 때 뜨는 화면에서 허용해 보세요.' }
+  }
   Say '[설치] 깔고 열었어요. 시계에서 「켜기」를 누르고, 신체 센서(심박)를 물으면 허용하면 맥박도 모아요.'
   Say '[클라우드] PC 없이 모으려면 시계에서 「클라우드로 보내기」 → 「동의하고 연결」을 누르고, 뜨는 여섯 자리 숫자를 기록 화면의 「기기 연결」에 넣으세요:'
   Say "           $PAGE"

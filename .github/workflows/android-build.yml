@@ -103,13 +103,26 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
+      # 시계 앱이 스스로 새 판을 알아보는 작은 안내 (docs/WEAR-UPDATE.md). 판 번호는 빌드 결과에서, 크기와 sha256 은 파일에서 냅니다
+      - name: 시계 새 판 안내 만들기
+        if: success()
+        working-directory: android/wear/build/outputs/apk/debug
+        run: |
+          set -euo pipefail
+          f=$(jq -r '.elements[0].outputFile' output-metadata.json)
+          jq --arg sha "$(sha256sum "$f" | cut -d' ' -f1)" --argjson size "$(stat -c %s "$f")" \
+            '.elements[0] | {versionCode, versionName, size: $size, sha256: $sha}' output-metadata.json | tee smokefreenote-wear.json
+          jq -e '.versionCode > 0 and (.versionName | length > 0) and .size > 0 and (.sha256 | length == 64)' smokefreenote-wear.json
+
       # 픽셀 워치 시계 앱 (wear/) — 휴대폰 앱과 같은 키로 서명돼야 서로 메시지가 오갑니다
       - name: 시계 APK 받아 두기
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: smokefreenote-wear-debug-${{ github.run_number }}
-          path: android/wear/build/outputs/apk/debug/*.apk
+          path: |
+            android/wear/build/outputs/apk/debug/*.apk
+            android/wear/build/outputs/apk/debug/smokefreenote-wear.json
           retention-days: 30
 
       - name: 실패 기록 보관
@@ -200,3 +213,5 @@ jobs:
           if [ "$newer" -gt 0 ]; then echo "더 새 빌드가 있어 #${RUN} 시계 APK 는 올리지 않습니다"; exit 0; fi
           cp "$(ls wear/*.apk | head -n1)" smokefreenote-wear-debug.apk
           gh release upload apk-latest smokefreenote-wear-debug.apk --repo "$REPO" --clobber
+          # 안내는 APK 다음에. 그 사이에 확인한 시계는 sha256 이 달라 설치하지 않고 다시 받습니다
+          gh release upload apk-latest wear/smokefreenote-wear.json --repo "$REPO" --clobber
