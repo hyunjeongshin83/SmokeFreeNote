@@ -1,10 +1,12 @@
 ﻿# 가짜 adb — wear-collect.ps1 시험용. 실제 기기 없이 2분 창(10Hz 손 움직임, 1Hz 맥박)을 지금 시각 기준으로 돌려줍니다.
-$a = @($args)
-if ($a.Count -ge 2 -and $a[0] -eq '-s') { $a = $a[2..($a.Count - 1)] }
+$a = @($args); $dev = ''
+if ($a.Count -ge 2 -and $a[0] -eq '-s') { $dev = $a[1]; $a = $a[2..($a.Count - 1)] }
 switch ($a[0]) {
-  'devices' { "List of devices attached"; if (Test-Path "$env:TEMP\fakeadb.on") { "10.0.0.5:40001`tdevice" }; exit 0 }
+  'devices' { "List of devices attached"; if (Test-Path "$env:TEMP\fakeadb.on") { "10.0.0.5:40001`tdevice" }; if (Test-Path "$env:TEMP\fakeadb.phone") { "FAKEPHONE`tdevice" }; exit 0 }
   'connect' { New-Item -Force "$env:TEMP\fakeadb.on" | Out-Null; "connected to $($a[1])"; exit 0 }
   'shell' {
+    if ("$($a[1])" -like 'getprop *') { if ($dev -eq 'FAKEPHONE') { 'phone' } else { 'nosdcard,watch' }; exit 0 }
+    if ("$($a[1])" -like 'echo @maker*') { Get-Content "$env:TEMP\fakeadb.phone" -Encoding UTF8; exit 0 }
     if ($a[1] -eq 'run-as') { "uid=10123($($a[2])) gid=10123"; exit 0 }
     if ($a[1] -eq 'dumpsys') { "  * ServiceRecord{1 u0 kr.medit.smokefreenote/.wear.SenseService}"; exit 0 }
     exit 0

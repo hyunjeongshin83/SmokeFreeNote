@@ -12,9 +12,14 @@ jobs:
       - name: Windows PowerShell 5.1 에서 가짜 adb 로 시험
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/wear-collect-test.ps1
+      - name: 휴대폰 신호 모으기를 가짜 adb·가짜 서버로 시험
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/wear-phone-test.ps1
   termux-bash:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: wear.sh collect · summary 를 가짜 adb 로 시험
         run: TZ=Asia/Seoul bash tools/test/wear-collect-test.sh
+      - name: wear.sh phone 을 가짜 adb·가짜 서버로 시험
+        run: TZ=Asia/Seoul bash tools/test/wear-phone-test.sh

@@ -1,33 +1,40 @@
 ﻿# wear-collect.ps1 — 윈도우 PC 에서 픽셀 워치(금연·금주노트 시계 앱 시험판)의 손 움직임·맥박을 모으고 정리합니다.
-# Termux 의 wear 명령을 윈도우로 옮긴 것입니다.
+# 휴대폰에는 아무것도 깔지 않습니다 (Termux 도 필요 없음).
 #
 # 쓰는 법 (PowerShell):
 #   powershell -ExecutionPolicy Bypass -File wear-collect.ps1                 모으기 (Ctrl+C 로 멈춤)
 #   powershell -ExecutionPolicy Bypass -File wear-collect.ps1 -Mode install   시계 앱 시험판 깔기
 #   powershell -ExecutionPolicy Bypass -File wear-collect.ps1 -Mode summary   모은 기록을 5분 단위로 정리
+#   powershell -ExecutionPolicy Bypass -File wear-collect.ps1 -Mode phone     휴대폰의 신호 세기와 배터리 전류를 1분마다 적기 (PC 가 켜진 동안만)
 #
+# 시계 앱 0.3 부터는 시계에서 「클라우드로 보내기」를 켜면 PC 없이 시계가 바로 보냅니다. 그때는 -Mode install 한 번이면 되고 모으기는 안 켜도 됩니다 (docs/WEAR-CLOUD.md).
 # 어떻게 모으나: 시계 앱 시험판은 마지막 2분의 손 움직임(test_last.csv)과 맥박(test_hr.csv)만 시계 안에 남깁니다.
 #   이 스크립트는 60초마다 두 파일을 읽어, 이미 받은 시각보다 뒤의 줄만 PC 파일에 덧붙입니다 (2분 창이 겹쳐서 빠짐 없이 이어짐).
 #   PC 가 꺼지거나 와이파이가 끊긴 동안은 비고, 빈 구간은 gaps.csv 에 적습니다.
-# 어디에 두나: 이 PC 의 폴더 하나(기본 $HOME\wear-data)에만 둡니다. 어디로도 올리지 않습니다. 올릴지는 쓰는 분이 정합니다.
+# 어디에 두나: 이 PC 의 폴더 하나(기본 $HOME\wear-data)에만 둡니다. 시계 기록은 어디로도 올리지 않습니다 (기록 화면에서 파일을 골라 올릴 수 있음). 휴대폰 신호는 y 라고 답하고 기록 화면에 숫자를 넣었을 때만 본인 서버로 갑니다.
 # 판정하지 않습니다: 숫자(표본 수·흔들림·팔 든 각도·맥박)만 냅니다.
-# 기억하는 것: 마지막으로 이은 시계 IP 하나(.last_ip). 페어링 코드·계정은 적어 두지 않습니다.
+# 기억하는 것: 마지막으로 이은 시계 IP 하나(.last_ip)와 휴대폰 IP 하나(.last_phone_ip). 휴대폰 신호를 올리면 보내기용 토큰(.phone_token, 이 윈도우 사용자만 풀 수 있게 잠금). 페어링 코드·계정은 적어 두지 않습니다.
 # 시험: GitHub Actions windows-latest 에서 가짜 adb 로만 돌려 봤습니다. 실제 시계·실제 윈도우 PC 에서는 아직 돌려 보지 못했습니다.
 param(
-  [ValidateSet('collect','install','summary')][string]$Mode = 'collect',
+  [ValidateSet('collect','install','summary','phone')][string]$Mode = 'collect',
   [int]$Interval = 60,
   [double]$Hours = 0,
   [string]$Out = (Join-Path $HOME 'wear-data'),
   [string]$Address = '',
   [string]$Adb = '',
-  [string]$Date = ''
+  [string]$Date = '',
+  [string]$Cloud = 'https://xaclqvveppvccdpebzsz.supabase.co/functions/v1/wear',
+  [int]$SendEvery = 15,
+  [int]$PairWait = 3
 )
 $ErrorActionPreference = 'Continue'
 $PKG = 'kr.medit.smokefreenote'
+$PAGE = 'https://hyunjeongshin83.github.io/SmokeFreeNote/wear/'
 $APK = 'https://github.com/hyunjeongshin83/SmokeFreeNote/releases/download/apk-latest/smokefreenote-wear-debug.apk'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $LAST = Join-Path $Out '.last_ip'
+$WHO = '시계'
 $STATE = Join-Path $Out '.state'
 
 function Say($m) { Write-Host $m }
@@ -51,36 +58,46 @@ function Ask-Addr($what) {
   $ip = ''; if (Test-Path $LAST) { $ip = (Get-Content $LAST -Raw).Trim() }
   for ($i = 0; $i -lt 3; $i++) {
     $hint = ''; if ($ip) { $hint = " (IP 가 $ip 그대로면 포트 숫자만)" }
-    $v = (Read-Host "시계 「무선 디버깅」 $what 화면의 IP 주소:포트$hint").Trim()
+    $v = (Read-Host "$WHO 「무선 디버깅」 $what 화면의 IP 주소:포트$hint").Trim()
     if ($v -match '^\d+$' -and $ip) { $v = "${ip}:$v" }
     if ($v -match '^\d{1,3}(\.\d{1,3}){3}:\d{2,5}$') { return $v }
     Say '      192.168.0.5:41234 처럼 넣어 주세요.'
   }
-  Stop-With '주소를 받지 못했어요.' '시계 설정 → 개발자 옵션 → 무선 디버깅 화면의 숫자를 넣어 주세요.'
+  Stop-With '주소를 받지 못했어요.' "$WHO 설정 → 개발자 옵션 → 무선 디버깅 화면의 숫자를 넣어 주세요."
+}
+
+# 시계인지 휴대폰인지. 둘 다 이어져 있을 때 시계 앱을 휴대폰에 깔지 않게 늘 확인합니다 (앱 이름이 같아 휴대폰 앱을 덮을 수 있음)
+function Is-Watch($d) { return (A -s $d shell 'getprop ro.build.characteristics; getprop ro.product.model') -match 'watch' }
+function All-Devices { return @((A devices) -split "`r?`n" | Where-Object { $_ -match '^\S+\s+device\s*$' } | ForEach-Object { ($_ -split '\s+')[0] }) }
+
+# 주소로 잇기. 처음이면 페어링까지
+function Join-Device($a) {
+  $o = A connect $a
+  if (-not (Dev-Ok $a)) {
+    if ($o -match 'refused|No route|unreachable|timed out|timeout') { Stop-With "연결 실패: $($o.Trim())" "$WHO 와 PC 가 같은 와이파이인지, $WHO 화면이 켜져 있는지, 무선 디버깅 첫 화면 맨 위 숫자인지 확인하고 다시 해 주세요." }
+    Say "[잇기] 이 PC 와 처음이라 페어링이 필요해요. $WHO 에서 「새 기기와 페어링」(또는 「페어링 코드로 기기 페어링」)을 누르세요 (그 화면은 켜 둔 채로)."
+    $p = Ask-Addr '「새 기기와 페어링」'
+    $k = ''
+    for ($i = 0; $i -lt 3; $i++) { $k = (Read-Host '그 화면의 「Wi-Fi 페어링 코드」 6자리').Trim(); if ($k -match '^\d{6}$') { break }; $k = '' }
+    if (-not $k) { Stop-With '페어링 코드를 받지 못했어요.' "$WHO 화면의 6자리를 넣어 주세요." }
+    $o = A pair $p $k
+    if ($o -notmatch '(?i)success') { Stop-With "페어링 실패: $($o.Trim())" '페어링 화면을 다시 열고 새 코드로 해 주세요.' }
+    Say "      페어링됐어요. $WHO 에서 무선 디버깅 첫 화면으로 돌아가 주세요."
+    $o = A connect $a
+    if (-not (Dev-Ok $a)) { Stop-With "연결 실패: $($o.Trim())" '첫 화면의 IP 주소:포트를 다시 확인해 주세요.' }
+  }
 }
 
 function Connect-Watch {
   if (-not $script:AdbExe) { $script:AdbExe = Find-Adb }
   if ($Address) { $a = $Address } else {
-    $net = @((A devices) -split "`r?`n" | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}:\d+\s+device\s*$' } | ForEach-Object { ($_ -split '\s+')[0] })
-    if ($net.Count -eq 1) { Say "[잇기] 이미 이어진 시계를 써요: $($net[0])"; return $net[0] }
+    $w = @(All-Devices | Where-Object { Is-Watch $_ })
+    if ($w.Count -ge 1) { Say "[잇기] 이미 이어진 시계를 써요: $($w[0])"; return $w[0] }
     Say '[잇기] 시계와 이 PC 가 같은 와이파이(또는 휴대폰 핫스팟)에 있어야 해요. 블루투스만으로는 안 돼요.'
     $a = Ask-Addr '첫'
   }
-  $o = A connect $a
-  if (-not (Dev-Ok $a)) {
-    if ($o -match 'refused|No route|unreachable|timed out|timeout') { Stop-With "연결 실패: $($o.Trim())" '시계와 PC 가 같은 와이파이인지, 시계 화면이 켜져 있는지, 무선 디버깅 첫 화면 맨 위 숫자인지 확인하고 다시 해 주세요.' }
-    Say '[잇기] 이 PC 와 처음이라 페어링이 필요해요. 시계에서 「새 기기와 페어링」을 누르세요 (그 화면은 켜 둔 채로).'
-    $p = Ask-Addr '「새 기기와 페어링」'
-    $k = ''
-    for ($i = 0; $i -lt 3; $i++) { $k = (Read-Host '그 화면의 「Wi-Fi 페어링 코드」 6자리').Trim(); if ($k -match '^\d{6}$') { break }; $k = '' }
-    if (-not $k) { Stop-With '페어링 코드를 받지 못했어요.' '시계 화면의 6자리를 넣어 주세요.' }
-    $o = A pair $p $k
-    if ($o -notmatch '(?i)success') { Stop-With "페어링 실패: $($o.Trim())" '페어링 화면을 다시 열고 새 코드로 해 주세요.' }
-    Say '      페어링됐어요. 시계에서 무선 디버깅 첫 화면으로 돌아가 주세요.'
-    $o = A connect $a
-    if (-not (Dev-Ok $a)) { Stop-With "연결 실패: $($o.Trim())" '첫 화면의 IP 주소:포트를 다시 확인해 주세요.' }
-  }
+  Join-Device $a
+  if (-not (Is-Watch $a)) { Stop-With "이어진 기기가 시계가 아니에요: $a" '휴대폰이 아니라 시계의 무선 디버깅 첫 화면 숫자를 넣어 주세요. 아무것도 깔지 않았어요.' }
   Set-Content -Path $LAST -Value ($a -replace ':\d+$', '') -Encoding ASCII
   Say "[잇기] 연결됐어요: $a"
   return $a
@@ -94,6 +111,9 @@ function Install-App($d) {
   if ($o -notmatch 'Success') { Stop-With "설치 실패: $($o.Trim())" '시계 저장 공간을 확인하거나, 시계에서 「금연·금주노트 시계」를 지운 뒤 다시 해 주세요.' }
   A -s $d shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 | Out-Null
   Say '[설치] 깔고 열었어요. 시계에서 「켜기」를 누르고, 신체 센서(심박)를 물으면 허용하면 맥박도 모아요.'
+  Say '[클라우드] PC 없이 모으려면 시계에서 「클라우드로 보내기」 → 「동의하고 연결」을 누르고, 뜨는 여섯 자리 숫자를 기록 화면의 「기기 연결」에 넣으세요:'
+  Say "           $PAGE"
+  Say '           연결되면 시계가 바로 보내므로 이 PC 는 꺼도 돼요. 시계의 무선 디버깅도 꺼 주세요.'
 }
 
 function Check-App($d) {
@@ -246,8 +266,139 @@ function Summary {
   Say '숫자만 정리했어요. 마셨는지·피곤한지 같은 판정은 하지 않아요.'
 }
 
+# ── 휴대폰 신호 (-Mode phone) ──
+# 휴대폰에는 아무것도 깔지 않고 adb 읽기 명령만 씁니다. 필요한 줄만 휴대폰 안에서 고르고, 여기서 숫자만 남깁니다.
+# 와이파이 이름·주소, 기지국 번호, 블루투스 기기 이름·주소는 읽은 글에서 바로 버리고 적지도 보내지도 않습니다.
+$PHEAD = 't,wifi_dbm,wifi_mbps,cell_dbm,cell_gen,bt_on,bt_link,ma,mv,temp,pct,charging'
+$PTOK = Join-Path $Out '.phone_token'; $PSENT = Join-Path $Out '.phone_sent'
+# 큰따옴표를 쓰지 않습니다 (Windows PowerShell 5.1 이 바깥 프로그램에 넘길 때 없앰)
+$PCMD = 'echo @maker; getprop ro.product.manufacturer; echo @read; cmd wifi status 2>/dev/null | grep WifiInfo: ; dumpsys telephony.registry 2>/dev/null | grep mSignalStrength= ; dumpsys bluetooth_manager 2>/dev/null | grep -E ''^ *(enabled|ConnectionState):'' ; dumpsys battery 2>/dev/null; echo @now; cmd battery get current_now 2>/dev/null | head -n1; echo @now; cat /sys/class/power_supply/battery/current_now 2>/dev/null'
+
+function Connect-Phone {
+  if (-not $script:AdbExe) { $script:AdbExe = Find-Adb }
+  $script:WHO = '휴대폰'; $script:LAST = Join-Path $Out '.last_phone_ip'
+  if ($Address) { $a = $Address } else {
+    for ($i = 0; $i -lt 4; $i++) {
+      $ph = @(All-Devices | Where-Object { -not (Is-Watch $_) })
+      if ($ph.Count -eq 1) { Say '[잇기] 휴대폰과 이어졌어요.'; return $ph[0] }
+      if ($ph.Count -gt 1) { Stop-With '휴대폰이 두 대 이상 이어져 있어요.' '기록할 휴대폰만 남기고 빼 주세요.' }
+      if ($i -eq 0) {
+        Say '[잇기] 휴대폰을 USB 선으로 이 PC 에 꽂고, 휴대폰 설정 → 개발자 옵션 → USB 디버깅을 켠 뒤 휴대폰에 뜨는 「허용」을 누르세요.'
+        Say '      USB 디버깅이 안 켜지면 삼성 「보안 위험 자동 차단」이 막는 것일 수 있어요. 끌지는 직접 정해 주세요.'
+      } else { Say '      아직 휴대폰이 보이지 않아요. 선과 휴대폰 화면의 「허용」을 확인해 주세요.' }
+      $v = (Read-Host '      됐으면 엔터. 선 없이 하려면 w 를 넣고 엔터').Trim()
+      if ($v -match '^[wWㅈ]$') { break }
+    }
+    if ($v -notmatch '^[wWㅈ]$') { Stop-With '휴대폰을 찾지 못했어요.' 'USB 선을 바꿔 보거나, 다시 실행해 w 를 넣고 무선 디버깅으로 해 주세요.' }
+    Say '[잇기] 휴대폰 설정 → 개발자 옵션 → 무선 디버깅을 켜세요. 휴대폰과 이 PC 가 같은 와이파이에 있어야 해요.'
+    $a = Ask-Addr '첫'
+  }
+  Join-Device $a
+  if (Is-Watch $a) { Stop-With "이어진 기기가 시계예요: $a" '휴대폰의 무선 디버깅 첫 화면 숫자를 넣어 주세요.' }
+  Set-Content -Path $LAST -Value ($a -replace ':\d+$', '') -Encoding ASCII
+  Say '[잇기] 휴대폰과 이어졌어요.'
+  return $a
+}
+
+function Num($s, $re, $lo, $hi) { if ($s -match $re) { $n = [double]$Matches[1]; if ($n -ge $lo -and $n -le $hi) { return [string][int]$n } }; return '' }
+
+function Read-Phone($d, [long]$t) {
+  $maker = ''; $sec = ''; $wd = ''; $wm = ''; $cd = ''; $cg = ''; $be = ''; $bl = ''; $cu = ''; $mv = ''; $te = ''; $pc = ''; $ch = ''
+  $inv = [Globalization.CultureInfo]::InvariantCulture
+  foreach ($l in ((A -s $d shell $PCMD) -split "`r?`n")) {
+    if ($l -match '^@(\w+)') { $sec = $Matches[1]; continue }
+    if ($sec -eq 'maker') { if ($l.Trim()) { $maker = $l.Trim().ToLower() }; continue }
+    if ($sec -eq 'now') { if (-not $cu -and $l -match '^\s*(-?\d+)\s*$') { $cu = $Matches[1] }; continue }
+    if ($l -match 'WifiInfo:' -and -not $wd) { $s = $l -replace '^.*Supplicant state:', ''; $wd = Num $s ', RSSI: (-?\d+)' -126 -1; if ($wd) { $wm = Num $s ', Link speed: (\d+)' 0 50000 }; continue }   # 이름이 든 앞부분은 버림
+    if ($l -match 'mSignalStrength=' -and -not $cd) { $cd = Num $l 'ssRsrp = (-?\d+)' -160 -1; if ($cd) { $cg = '5' } else { $cd = Num $l ' rsrp=(-?\d+)' -160 -1; if ($cd) { $cg = '4' } }; continue }
+    if ($l -match '^ *enabled: (\w+)' -and -not $be) { $be = [string][int]($Matches[1] -eq 'true'); continue }
+    if ($l -match '^ *ConnectionState: (\w+)' -and -not $bl) { $bl = [string][int]($Matches[1] -eq 'STATE_CONNECTED'); continue }
+    if ($l -match '^ *level: (\d+)') { $pc = $Matches[1] } elseif ($l -match '^ *voltage: (\d+)') { $mv = $Matches[1] }
+    elseif ($l -match '^ *temperature: (-?\d+)') { $te = ([double]$Matches[1] / 10).ToString('0.#', $inv) } elseif ($l -match '^ *status: (\d+)') { $ch = [string][int]($Matches[1] -eq '2') }   # 2 = 충전 중
+    elseif ($l -match '^ *current now: *(-?\d+)') { $cu = $Matches[1] }
+  }
+  if ($cu) { $c = [double]$cu; if ($maker -ne 'samsung' -or [math]::Abs($c) -gt 20000) { $c = [math]::Round($c / 1000) }; if ([math]::Abs($c) -gt 12000) { $cu = '' } else { $cu = [string][int]$c } }   # 안드로이드는 µA, 삼성은 mA 로 주는 기종이 있음
+  if ($be -eq '0') { $bl = '0' }
+  return "$t,$wd,$wm,$cd,$cg,$be,$bl,$cu,$mv,$te,$pc,$ch"
+}
+
+function Post($body, $token) {   # 돌려주는 것: 상태 번호와 답. 닿지 못하면 0
+  $h = @{}; if ($token) { $h['Authorization'] = "Bearer $token" }
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+  try { return @(200, (Invoke-RestMethod -Method Post -Uri $Cloud -Headers $h -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 30)) }
+  catch { $c = 0; try { $c = [int]$_.Exception.Response.StatusCode } catch {}; return @($c, $null) }
+}
+function Get-Token { try { $s = ConvertTo-SecureString ((Get-Content $PTOK -Raw -ErrorAction Stop).Trim()) -ErrorAction Stop; return (New-Object Net.NetworkCredential('', $s)).Password } catch { return '' } }
+
+function Link-Phone {   # 본인이 기록 화면에서 숫자를 넣어야 보낼 수 있습니다
+  if (Get-Token) { return $true }
+  $y = (Read-Host '[올리기] 본인 서버(일본 도쿄)에도 올릴까요? 이미 적어 둔 줄까지 숫자만 올라가고 본인 로그인으로만 보여요. 올리려면 y, PC 에만 두려면 엔터').Trim()
+  if ($y -notmatch '^(y|Y|ㅛ|네|예)$') { return $false }
+  $r = Post '{"action":"pair_start","label":"휴대폰 신호"}' ''
+  if (-not $r[1].code) { Say '[올리기] 서버에 닿지 못했어요. 이번에는 PC 에만 모아요.'; return $false }
+  Say "[올리기] 아래 화면을 열어 로그인하고, 「기기 연결」에 이 숫자를 넣으세요 (10분 안에): $($r[1].code)"; Say "         $PAGE"
+  $sec = $r[1].secret; $stop = (Get-Date).AddMinutes(10)
+  while ((Get-Date) -lt $stop) {
+    Start-Sleep -Seconds $PairWait
+    $p = Post "{`"action`":`"pair_poll`",`"secret`":`"$sec`"}" ''
+    if ($p[1].status -eq 'linked') { ConvertTo-SecureString $p[1].token -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Path $PTOK -Encoding ASCII; Say '[올리기] 연결됐어요.'; return $true }
+    if ($p[0] -eq 410) { break }
+  }
+  Say '[올리기] 시간이 지났어요. 이번에는 PC 에만 모아요. 다시 하려면 이 명령을 한 번 더 실행하세요.'; return $false
+}
+
+function Send-Phone {   # 아직 안 보낸 줄만 900줄씩. 서버가 받았다고 한 데까지만 표시하므로 끊겨도 이어집니다. 연결이 끊겼으면 $false
+  while ($true) {
+    $last = 0L; if (Test-Path $PSENT) { $x = (Get-Content $PSENT -Raw).Trim(); if ($x -match '^\d+$') { $last = [long]$x } }
+    $rows = New-Object System.Collections.Generic.List[string]; $new = $last
+    foreach ($f in (Get-ChildItem -Path $Out -Filter 'phone-*.csv' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+      foreach ($l in [IO.File]::ReadLines($f.FullName)) {
+        $p = $l.Split(','); if ($rows.Count -ge 900 -or $p.Count -ne 12 -or $p[0] -notmatch '^\d+$' -or [long]$p[0] -le $last) { continue }
+        $rows.Add('[' + (@($p | ForEach-Object { if ($_ -match '^-?\d+(\.\d+)?$') { $_ } else { 'null' } }) -join ',') + ']'); $new = [long]$p[0]
+      }
+    }
+    if ($rows.Count -eq 0) { return $true }
+    $r = Post ('{"action":"push_signal","rows":[' + ($rows -join ',') + ']}') (Get-Token)
+    if ($r[0] -eq 200) { Set-Content -Path $PSENT -Value "$new" -Encoding ASCII; Say "$(Get-Date -Format HH:mm:ss)  서버로 $($rows.Count)줄 보냈어요."; continue }
+    if ($r[0] -eq 401) { Remove-Item $PTOK -Force -ErrorAction SilentlyContinue; Say '[올리기] 기록 화면에서 이 연결을 끊으셨어요. 이제 PC 에만 모아요.'; return $false }
+    if ($r[0] -eq 507) { Say '[올리기] 서버 자리가 찼어요. 기록 화면에서 오래된 기록을 지우면 이어서 보내요.' }
+    return $true   # 끊김 → 다음 차례에 다시
+  }
+}
+
+function Phone {
+  $d = Connect-Phone
+  $up = Link-Phone
+  $end = $null; if ($Hours -gt 0) { $end = (Get-Date).AddHours($Hours) }
+  Say "[모으기] $Interval 초마다 휴대폰의 신호 세기와 배터리 전류를 $Out 에 적어요. 이 PC 가 켜져 있고 휴대폰이 이어진 동안만 모여요. 멈추려면 Ctrl+C."
+  Say '      USB 선으로 이으면 충전 중이라, 배터리 전류는 충전하는 동안의 값이에요.'
+  $total = 0; $miss = 0; $i = 0
+  try {
+    while ($true) {
+      $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $row = Read-Phone $d $now; $c = $row.Split(',')
+      if (($c[1..11] -join '') -match '\d') {
+        $miss = 0; $f = Join-Path $Out "phone-$(Day-Of $now).csv"
+        try { if (-not (Test-Path $f)) { [IO.File]::WriteAllText($f, "$PHEAD`n") }; [IO.File]::AppendAllText($f, "$row`n") } catch { Stop-With "기록 파일에 쓰지 못했어요: $($_.Exception.Message)" "$Out 폴더와 디스크 공간을 확인해 주세요." }
+        $total++
+        $n = @($c | ForEach-Object { if ($_ -eq '') { '없음' } else { $_ } }); $bt = '없음'; if ($c[5] -eq '0') { $bt = '꺼짐' } elseif ($c[6] -eq '1') { $bt = '연결됨' } elseif ($c[5] -eq '1') { $bt = '켜짐' }
+        Say "$(Get-Date -Format HH:mm:ss)  와이파이 $($n[1]) dBm  통신사 $($n[3]) dBm  블루투스 $bt  전류 $($n[7]) mA  온도 $($n[9])도"
+      } else {
+        $miss++; Say "$(Get-Date -Format HH:mm:ss)  휴대폰 값을 읽지 못했어요 ($miss). 다시 이어 봐요."
+        if ($d -match ':\d+$') { A connect $d | Out-Null }
+        if ($miss -eq 3) { Say '      선이 빠졌거나 디버깅이 꺼졌을 수 있어요. 다시 켠 뒤 Ctrl+C 로 멈추고 이 명령을 다시 실행해 주세요.' }
+      }
+      $i++; if ($up -and ($i -eq 1 -or $i % $SendEvery -eq 0)) { $up = Send-Phone }
+      if ($end -and (Get-Date) -ge $end) { break }
+      Start-Sleep -Seconds $Interval
+    }
+  } finally {
+    Say "[끝] 이번에 휴대폰 기록 $total 줄을 모았어요. 다 쓰셨으면 휴대폰의 USB 디버깅과 무선 디버깅을 꺼 주세요."
+  }
+}
+
 switch ($Mode) {
   'install' { $d = Connect-Watch; Install-App $d }
   'summary' { Summary }
+  'phone' { Phone }
   default { Collect }
 }

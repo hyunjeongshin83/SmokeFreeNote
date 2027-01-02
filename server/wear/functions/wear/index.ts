@@ -2,6 +2,7 @@
 // POST { action: "pair_start", label }          → 시계 화면에 띄울 여섯 자리 숫자
 // POST { action: "pair_poll", secret }          → 본인이 허락했으면 기기 토큰 (한 번만)
 // POST { action: "push", rows } + Bearer 토큰   → 10초 칸 저장 (같은 칸은 한 줄)
+// POST { action: "push_signal", rows } + Bearer → 휴대폰 신호 1분 칸 저장 (server/wear/signals.sql)
 // 여기서는 모양과 크기만 거르고, 허락·저장은 DB 함수(server/wear/schema.sql · fixes.sql)가 합니다. 읽는 길은 없습니다. 기록·토큰을 로그에 남기지 않습니다.
 const ORIGINS = ["https://hyunjeongshin83.github.io"];   // 기록 화면(PC 파일 올리기)에서만. 시계는 Origin 이 없습니다
 const MAX_BYTES = 256 * 1024;
@@ -63,10 +64,10 @@ Deno.serve(async (req) => {
     if (b.action === "pair_start" && tooMany((req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim())) return json({ ok: false, error: "busy" }, 429);
     if (b.action === "pair_start") out = await rpc("wear_pair_start", { p_label: typeof b.label === "string" ? b.label : "" });
     else if (b.action === "pair_poll") out = await rpc("wear_pair_poll", { p_secret: typeof b.secret === "string" ? b.secret.slice(0, 128) : "" });
-    else if (b.action === "push") {
+    else if (b.action === "push" || b.action === "push_signal") {
       const m = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization") ?? "");
       if (!m) return json({ ok: false, error: "token" }, 401);
-      out = await rpc("wear_ingest", { p_token: m[1], p_rows: b.rows ?? null });
+      out = await rpc(b.action === "push" ? "wear_ingest" : "wear_signal_ingest", { p_token: m[1], p_rows: b.rows ?? null });
     } else return json({ ok: false, error: "action" }, 400);
     return json(out, out.ok === true ? 200 : STATUS[String(out.error)] ?? 400);
   } catch (e) {

@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const sb = window.supabase.createClient(URL_, KEY, { auth: { storageKey: "wear-auth", flowType: "pkce", detectSessionInUrl: true } });   // 같은 주소의 다른 앱 로그인과 섞이지 않게 따로 둡니다
   const H = 3600e3, RANGES = [["1시간", H], ["6시간", 6 * H], ["24시간", 24 * H], ["7일", 168 * H], ["30일", 720 * H]];
-  let span = 24 * H, end = null /* null = 지금까지 */, cells = [], stepMs = 6e4, view = [0, 0], first = null, last = null, loadNo = 0, phone = [];
+  let span = 24 * H, end = null /* null = 지금까지 */, cells = [], stepMs = 6e4, view = [0, 0], first = null, last = null, loadNo = 0, phone = [], sig = [], sigMs = 6e4;
   const isPhone = !!navigator.userAgentData?.mobile && navigator.userAgentData.platform === "Android" && !!navigator.getBattery;
 
   const fmt = (t, o) => new Intl.DateTimeFormat("ko-KR", { hourCycle: "h23", ...o }).format(t);
@@ -25,9 +25,9 @@
     box.replaceChildren();
     const pts = rows.map(c => ({ t: c[0], v: c[o.v], lo: o.lo && c[o.lo], hi: o.hi && c[o.hi] })).filter(p => p.v != null);
     if (!pts.length) { const p = document.createElement("p"); p.textContent = "이 기간에는 기록이 없어요."; box.append(p); return; }
-    const W = Math.max(280, box.clientWidth), HT = 190, L = 40, R = 8, T = 10, B = 24;
+    const W = Math.max(280, box.clientWidth), HT = 190, R = 8, T = 10, B = 24;
     const lo = Math.min(...pts.map(p => p.lo ?? p.v)), hi = Math.max(...pts.map(p => p.hi ?? p.v));
-    const y0 = nice(o.zero ? 0 : lo, Math.max(hi, (o.zero ? 0 : lo) + 1), 4), X = t => L + (t - view[0]) / (view[1] - view[0]) * (W - L - R), Y = v => T + (y0.hi - v) / (y0.hi - y0.lo) * (HT - T - B);
+    const y0 = nice(o.zero ? 0 : lo, Math.max(hi, (o.zero ? 0 : lo) + 1), 4), L = Math.max(40, 12 + 7 * Math.max(...[y0.lo, y0.hi].map(v => num(v).length))), X = t => L + (t - view[0]) / (view[1] - view[0]) * (W - L - R), Y = v => T + (y0.hi - v) / (y0.hi - y0.lo) * (HT - T - B);
     const svg = el("svg", { viewBox: `0 0 ${W} ${HT}`, role: "img", tabindex: 0, "aria-label": `${o.name}: 평균 ${num(pts.reduce((a, p) => a + p.v, 0) / pts.length, o.d)}, 가장 낮음 ${num(lo, o.d)}, 가장 높음 ${num(hi, o.d)}. 값은 아래 표에도 있어요.` }, box);
     for (let v = y0.lo; v <= y0.hi + 1e-9; v += y0.s) { el("line", { class: "grid", x1: L, x2: W - R, y1: Y(v), y2: Y(v) }, svg); el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, svg).textContent = num(v, y0.s < 1 ? 1 : 0); }
     const most = Math.max(2, Math.floor((W - L - R) / 76)), days = span > 24 * H, ts = [H / 6, H / 2, H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 120 * H, 240 * H].find(s => span / s <= most) || 240 * H, off = new Date(view[0]).getTimezoneOffset() * 6e4;
@@ -53,6 +53,11 @@
     draw($("pMv"), { name: "손 움직임", v: 2, color: "#B5364A", unit: "m/s²", d: 2, zero: true });
     $("phone").hidden = !phone.length && !isPhone;
     if (phone.length) draw($("pBt"), { name: "휴대폰 배터리", v: 1, color: "#3D8BE0", unit: "%", d: 0, zero: true }, phone, 6e5); else $("pBt").replaceChildren();
+    $("sig").hidden = !sig.length; if (!sig.length) return;
+    draw($("pWf"), { name: "와이파이 신호 세기", v: 1, color: "#3D8BE0", unit: "dBm", d: 0 }, sig, sigMs);
+    draw($("pCe"), { name: "통신사 신호 세기", v: 3, color: "#3D8BE0", unit: "dBm", d: 0 }, sig, sigMs);
+    draw($("pMa"), { name: "배터리 전류", v: 7, color: "#B5364A", unit: "mA", d: 0 }, sig, sigMs);
+    const s = sig[sig.length - 1]; $("sgNow").textContent = [s[1] != null && `와이파이 ${num(s[1])}dBm${s[2] ? ` · ${num(s[2])}Mbps` : ""}`, s[3] != null && `${s[4] === 5 ? "5G" : "LTE"} ${num(s[3])}dBm`, s[5] != null && `블루투스 ${!s[5] ? "꺼짐" : s[6] ? "연결됨" : "켜짐"}`, s[7] != null && `전류 ${num(s[7])}mA`, s[8] != null && `${num(s[8] / 1000, 2)}V`, s[9] != null && `${num(s[9], 1)}°C`, ago(s[0])].filter(Boolean).join(" · ");
   }
   function table() {
     const every = Math.max(1, Math.ceil(cells.length / 300)), f = document.createDocumentFragment();
@@ -66,9 +71,9 @@
     const no = ++loadNo, to = end ?? Date.now(), from = to - span; $("pHr").style.opacity = $("pMv").style.opacity = .5;
     try {
       const want = [10, 30, 60, 120, 300, 600, 900, 1800, 3600].find(s => span / 1000 / s <= 750);
-      const [rows, st, tail, ph] = await Promise.all([rpc("wear_read", { p_from: iso(from), p_to: iso(to), p_step: want }), rpc("wear_status"), rpc("wear_read", { p_from: iso(Date.now() - 24 * H), p_to: iso(Date.now() + 6e5), p_step: 60 }), rpc("wear_phone_read", { p_from: iso(from), p_to: iso(to) })]);
+      const [rows, st, tail, ph, sg] = await Promise.all([rpc("wear_read", { p_from: iso(from), p_to: iso(to), p_step: want }), rpc("wear_status"), rpc("wear_read", { p_from: iso(Date.now() - 24 * H), p_to: iso(Date.now() + 6e5), p_step: 60 }), rpc("wear_phone_read", { p_from: iso(from), p_to: iso(to) }), rpc("wear_signal_read", { p_from: iso(from), p_to: iso(to), p_step: Math.max(60, want) }).catch(() => [])]);   // 신호 표가 아직 없어도 시계 기록은 보이게
       if (no !== loadNo) return;
-      cells = rows; phone = ph; stepMs = want * 1000; view = [from, to]; first = st.first && Date.parse(st.first); last = st.last && Date.parse(st.last);
+      cells = rows; phone = ph; sig = sg; sigMs = Math.max(60, want) * 1000; stepMs = want * 1000; view = [from, to]; first = st.first && Date.parse(st.first); last = st.last && Date.parse(st.last);
       const hr = [...tail].reverse().find(c => c[6] != null);
       $("tHr").textContent = hr ? num(hr[6]) : "–"; $("tHrAt").textContent = hr ? `번/분 · ${ago(hr[0])}` : "지난 24시간에는 없어요";
       $("tLast").textContent = last ? ago(last) : "–"; $("tLastAt").textContent = last ? full(last) : "아직 없어요";
@@ -81,7 +86,7 @@
   function devices(list) {
     const on = list.filter(d => !d.temp && !d.revoked);
     $("devs").replaceChildren(...on.map(d => { const r = document.createElement("div"); r.className = "dev"; const t = document.createElement("span"); t.textContent = `${d.label} · ${d.seen ? "마지막 보냄 " + ago(Date.parse(d.seen)) : "아직 보낸 기록 없음"}`;
-      const b = document.createElement("button"); b.textContent = "끊기"; b.setAttribute("aria-label", d.label + " 끊기"); b.onclick = async () => { b.disabled = true; try { await rpc("wear_device_revoke", { p_id: d.id }); say("끊었어요. 이 시계는 더 이상 기록을 올리지 못해요. 모은 기록은 그대로 있어요."); load(); } catch { b.disabled = false; say("끊지 못했어요. 다시 눌러 주세요."); } }; r.append(t, b); return r; }));
+      const b = document.createElement("button"); b.textContent = "끊기"; b.setAttribute("aria-label", d.label + " 끊기"); b.onclick = async () => { b.disabled = true; try { await rpc("wear_device_revoke", { p_id: d.id }); say("끊었어요. 이 기기는 더 이상 기록을 올리지 못해요. 모은 기록은 그대로 있어요."); load(); } catch { b.disabled = false; say("끊지 못했어요. 다시 눌러 주세요."); } }; r.append(t, b); return r; }));
   }
 
   /* ── 휴대폰 상태: 이 휴대폰에서 본인이 켰을 때만, 이 화면이 열려 있는 동안 10분마다. 위치·식별번호는 읽지 않습니다 ── */
@@ -142,7 +147,7 @@
   $("in").onclick = async () => { $("in").disabled = true; const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } }); if (error) { $("in").disabled = false; say("로그인을 시작하지 못했어요. 다시 눌러 주세요."); } };
   $("out").onclick = async () => { await sb.auth.signOut({ scope: "local" }); location.replace(location.pathname); };
   $("link").onclick = async () => { const c = $("code").value.replace(/\D/g, ""); if (c.length !== 6) { say("시계에 보이는 여섯 자리 숫자를 넣어 주세요."); $("code").focus(); return; } $("link").disabled = true;
-    try { const r = await rpc("wear_pair_approve", { p_code: c }); if (r.ok) { $("code").value = ""; say(`${r.label}와(과) 연결했어요. 시계에 「클라우드: 켜짐」이 보이면 끝이에요.`); } else say("맞는 숫자가 없어요. 시계 화면의 숫자를 다시 확인해 주세요. 10분이 지났으면 시계에서 다시 시작하세요."); } catch { say("연결하지 못했어요. 다시 눌러 주세요."); } $("link").disabled = false; };
+    try { const r = await rpc("wear_pair_approve", { p_code: c }); if (r.ok) { $("code").value = ""; say(r.label === "휴대폰 신호" ? "휴대폰 신호 기록과 연결했어요. PC 창에 「연결됐어요」가 보이면 끝이에요." : `${r.label}와(과) 연결했어요. 시계에 「클라우드: 켜짐」이 보이면 끝이에요.`); } else say("맞는 숫자가 없어요. 시계나 PC 창에 뜬 숫자를 다시 확인해 주세요. 10분이 지났으면 거기서 다시 시작하세요."); } catch { say("연결하지 못했어요. 다시 눌러 주세요."); } $("link").disabled = false; };
   $("code").addEventListener("keydown", e => { if (e.key === "Enter") $("link").click(); });
   $("files").onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; e.target.disabled = true; await upload(fs); e.target.disabled = false; e.target.value = ""; };
   $("phBtn").onclick = async () => { localStorage.setItem(P_ON, pOn() ? "0" : "1"); await sendPhone(); load(); };
