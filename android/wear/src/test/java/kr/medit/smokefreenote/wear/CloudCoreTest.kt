@@ -79,4 +79,59 @@ class CloudCoreTest {
         assertEquals(listOf(row(9)), q.rows(q.files().last()))
         q.clear(); assertEquals(0, q.files().size)
     }
+
+    private class Mem(@Volatile override var token: String? = null) : CloudGate.Store { @Volatile override var state = ""; @Volatile override var last = 0L; override fun reset(token: String?) { state = ""; last = 0L; this.token = token } }
+    private val tk = "a".repeat(64); private val t0 = 1798800000000L
+
+    @Test fun nothingBeforeConsentOrAfterOff() {
+        val q = CloudQueue(dir()); val m = Mem(); val g = CloudGate(q, m)
+        for (i in 0 until 3000) g.acc(t0 + i * 40L, 1.0, 2.0, 9.0)                       // 켜기 전 2분
+        assertEquals(false, g.tick(true))
+        for (i in 3000 until 3100) g.acc(t0 + i * 40L, 1.0, 2.0, 9.0)                    // 연결하기 직전 4초
+        assertTrue(g.endPair(g.beginPair(), tk))
+        for (i in 3100 until 3500) g.acc(t0 + i * 40L, 1.0, 2.0, 9.0)
+        assertTrue(g.tick(true)); q.close(t0)
+        val got = q.files().flatMap { q.rows(it) }; assertEquals(400, got.sumOf { it.split(",")[1].toInt() })   // 켠 뒤의 표본만
+        g.acc(t0 + 200_000L, 1.0, 2.0, 9.0); g.off()
+        assertEquals(false, g.tick(true)); assertEquals(0, g.waiting); assertEquals(null, m.token)
+    }
+
+    @Test fun offStopsARunningSend() {
+        val q = CloudQueue(dir()); val m = Mem(tk); val g = CloudGate(q, m)
+        for (k in 0 until 10) { q.add(listOf(row(k))); q.close(t0 + k) }
+        Fake().use { f -> f.mode = { h -> if (h == 3) g.off(); 200 }; g.send(CloudSender(f.url, 3000), t0 + 99)   // 세 번째를 보내는 사이에 끄기
+            assertEquals(3, f.hits); assertEquals(0, g.waiting); assertEquals("", m.state); assertEquals(0L, m.last) }
+    }
+
+    @Test fun cancelledPairingNeverTurnsOn() {
+        val m = Mem(); val g = CloudGate(CloudQueue(dir()), m); val no = g.beginPair(); g.off()
+        assertEquals(false, g.pairing(no)); assertEquals(false, g.endPair(no, tk)); assertEquals(null, m.token)
+        assertTrue(g.endPair(g.beginPair(), tk)); assertEquals(tk, m.token)
+    }
+
+    /** 센서 · 보내기 · 끄고 켜기를 동시에: 잃거나 겹치는 줄이 없고, 끈 뒤에는 남는 것이 없어야 함 */
+    @Test fun manyThreads() {
+        val q = CloudQueue(dir()); val m = Mem(tk); val g = CloudGate(q, m)
+        Fake().use { f -> val s = CloudSender(f.url, 3000); val stop = java.util.concurrent.atomic.AtomicBoolean()
+            val sending = thread { var n = 0L; while (!stop.get()) g.send(s, t0 + n++) }
+            val ticks = thread { while (!stop.get()) g.tick() }                        // 껐다 바로 켜면 서비스가 잠깐 둘
+            for (i in 0 until 40_000) { g.acc(t0 + i * 40L, 1.0, 2.0, 9.0); if (i % 50 == 0) g.tick() }
+            stop.set(true); ticks.join(); sending.join(); g.tick(true); g.send(s, t0 + 9_999_999)
+            assertEquals(40_000, f.rows.values.sumOf { it.split(",")[1].toInt() }); assertEquals(0, g.waiting) }
+        val w = thread { for (i in 0 until 60_000) { g.acc(t0 + i * 40L, 1.0, 2.0, 9.0); if (i % 20 == 0) g.tick(true) } }
+        for (i in 0 until 50) { Thread.sleep(2); g.off(); g.endPair(g.beginPair(), tk) }
+        g.off(); w.join(); assertEquals(0, g.waiting); q.close(t0); assertEquals(0, g.waiting)
+    }
+
+    @Test fun keepsSevenDaysEvenWhenCharging() {
+        val q = CloudQueue(dir()); val five = 5 * 60_000L
+        for (k in 0 until 2100) { q.add(listOf(row(k))); q.close(t0 + k * five) }   // 5분마다 7일 7시간
+        assertTrue("${q.files().size}", q.files().size in 2016..2018)
+    }
+
+    @Test fun fullStorageHoldsThenWrites() {
+        val d = dir(); d.deleteRecursively(); d.writeText("폴더 자리에 파일"); val q = CloudQueue(d); val m = Mem(tk); val g = CloudGate(q, m)
+        for (i in 0 until 1000) g.acc(t0 + i * 40L, 1.0, 2.0, 9.0); g.tick(true); assertEquals("disk", m.state)
+        d.delete(); g.tick(); assertEquals("", m.state); q.close(t0); assertEquals(1000, q.files().flatMap { q.rows(it) }.sumOf { it.split(",")[1].toInt() })
+    }
 }
