@@ -4,7 +4,8 @@ if ($a.Count -ge 2 -and $a[0] -eq '-s') { $dev = $a[1]; $a = $a[2..($a.Count - 1
 switch ($a[0]) {
   'devices' { "List of devices attached"; if (Test-Path "$env:TEMP\fakeadb.on") { "10.0.0.5:40001`tdevice" }; if (Test-Path "$env:TEMP\fakeadb.phone") { "FAKEPHONE`tdevice" }; exit 0 }
   'connect' { New-Item -Force "$env:TEMP\fakeadb.on" | Out-Null; "connected to $($a[1])"; exit 0 }
-  'install' { 'Success'; exit 0 }
+  'install' { if (Test-Path "$env:TEMP\fakeadb.oldsig") { 'adb: failed to install x.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package kr.medit.smokefreenote signatures do not match newer version; ignoring!]'; exit 1 }; 'Success'; exit 0 }
+  'uninstall' { Add-Content "$env:TEMP\fakeadb.uninstall" ($a -join ' '); Remove-Item -Force "$env:TEMP\fakeadb.oldsig" -ErrorAction SilentlyContinue; 'Success'; exit 0 }
   'shell' {
     if ($a[1] -eq 'appops') { if ($a[2] -eq 'set') { Add-Content "$env:TEMP\fakeadb.appops" ($a -join ' ') } elseif (Test-Path "$env:TEMP\fakeadb.appops") { "$($a[4]): allow" } else { "$($a[4]): default" }; exit 0 }
     if ("$($a[1])" -like 'getprop *') { if ($dev -eq 'FAKEPHONE') { 'phone' } else { 'nosdcard,watch' }; exit 0 }

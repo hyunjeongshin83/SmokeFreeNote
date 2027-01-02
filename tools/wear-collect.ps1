@@ -108,6 +108,16 @@ function Install-App($d) {
   Say '[설치] 시계 앱 시험판을 받아요…'
   try { Invoke-WebRequest -UseBasicParsing -Uri $APK -OutFile $f } catch { Stop-With '시계 앱 파일을 받지 못했어요.' 'PC 인터넷을 확인하고 다시 해 주세요.' }
   $o = A -s $d install -r $f
+  # 서명이 다른 옛 판이 깔려 있으면 덮어 깔 수 없습니다. 지우면 없어지는 것을 말하고, 본인이 「지우기」라고 적었을 때만 지웁니다 (docs/SIGN-KEY.md)
+  if ($o -match 'UPDATE_INCOMPATIBLE|signatures do not match') {
+    Say '[설치] 시계에 서명이 다른 옛 판이 있어 덮어 깔 수 없어요. 옛 판을 지워야 새 판이 깔려요.'
+    Say '       없어지는 것: 시계 앱 안의 마지막 2분 움직임·맥박, 아직 클라우드로 못 보낸 기록, 앱 설정과 클라우드 연결'
+    Say '       남는 것: 이 PC 에 모은 파일, 이미 클라우드에 올라간 기록'
+    if ((Read-Host '       옛 판을 지우고 새 판을 깔까요? 그러려면 「지우기」라고 적고 엔터 (그냥 엔터 = 그만두기)').Trim() -ne '지우기') { Stop-With '옛 판을 그대로 두었어요. 아무것도 바뀌지 않았어요.' '지워도 되면 같은 명령을 다시 하고 「지우기」라고 적어 주세요.' }
+    $u = A -s $d uninstall $PKG
+    if ($u -notmatch 'Success') { Stop-With "옛 판을 지우지 못했어요: $($u.Trim())" '시계에서 「금연·금주노트 시계」를 직접 지운 뒤 다시 해 주세요.' }
+    $o = A -s $d install -r $f
+  }
   if ($o -notmatch 'Success') { Stop-With "설치 실패: $($o.Trim())" '시계 저장 공간을 확인하거나, 시계에서 「금연·금주노트 시계」를 지운 뒤 다시 해 주세요.' }
   A -s $d shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 | Out-Null
   # 다음부터는 시계의 「새 판 확인」으로 (docs/WEAR-UPDATE.md). 시계에 허용 화면이 없을 수 있어 이어져 있는 지금 물어봅니다. 기본은 허용하지 않음

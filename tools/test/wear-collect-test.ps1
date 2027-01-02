@@ -74,4 +74,17 @@ foreach ($ans in '', 'n', 'y') {
   if ($ans -eq 'y' -and ($n -ne 1 -or (Get-Content $ops -Raw) -notmatch 'appops set kr\.medit\.smokefreenote REQUEST_INSTALL_PACKAGES allow' -or $o -notmatch '허용했어요')) { Write-Host "FAIL y 인데 허용하지 않음: $o"; $fail++ }
 }
 Remove-Item -Force $ops -ErrorAction SilentlyContinue
+# 서명이 다른 옛 판: 「지우기」라고 적었을 때만 지우고 깔아야 함 (docs/SIGN-KEY.md)
+$un = "$env:TEMP\fakeadb.uninstall"; Remove-Item -Force $un -ErrorAction SilentlyContinue
+foreach ($ans in '', 'y', '지우기') {
+  New-Item -Force "$env:TEMP\fakeadb.oldsig" | Out-Null
+  $in = Join-Path $env:TEMP 'fakeadb.answers'; [IO.File]::WriteAllText($in, "$ans`r`nn`r`n", [Text.Encoding]::GetEncoding([Console]::InputEncoding.CodePage))
+  $o = (cmd /c "`"$PSHOME\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$here\..\wear-collect.ps1`" -Mode install -Out `"$out`" -Adb `"$here\fakeadb.cmd`" -Address 10.0.0.5:40001 < `"$in`" 2>&1" | Out-String)
+  $n = 0; if (Test-Path $un) { $n = @(Get-Content $un).Count }
+  Write-Host "옛 판 답 '$ans' → 지운 횟수 $n"
+  if ($ans -ne '지우기' -and ($n -ne 0 -or $o -match '깔고 열었어요' -or $o -notmatch '그대로 두었어요')) { Write-Host "FAIL 묻지 않고 지우거나 깔았음: $o"; $fail++ }
+  if ($ans -eq '지우기' -and ($n -ne 1 -or (Get-Content $un -Raw) -notmatch 'uninstall kr\.medit\.smokefreenote' -or $o -notmatch '깔고 열었어요')) { Write-Host "FAIL 지우고 깔지 못함: $o"; $fail++ }
+  if ($o -notmatch '없어지는 것') { Write-Host 'FAIL 없어지는 것을 말하지 않음'; $fail++ }
+}
+Remove-Item -Force $un, "$env:TEMP\fakeadb.oldsig", "$env:TEMP\fakeadb.answers" -ErrorAction SilentlyContinue
 if ($fail) { Write-Host "실패 $fail"; exit 1 } else { Write-Host '이상 없음'; exit 0 }

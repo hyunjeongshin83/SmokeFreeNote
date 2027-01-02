@@ -1,7 +1,7 @@
 name: 윈도우 시계 기록 모으기 시험
 on:
   pull_request:
-    paths: ['tools/wear-collect.ps1', 'tools/wear.sh', 'tools/test/**', '.github/workflows/wear-collect-test.yml']
+    paths: ['tools/wear-collect.ps1', 'tools/sign-key.ps1', 'tools/ci/**', 'tools/wear.sh', 'tools/test/**', '.github/workflows/wear-collect-test.yml']
   push:
     branches: ['wear-windows', 'wear-collect-termux']
 jobs:
@@ -15,6 +15,12 @@ jobs:
       - name: 휴대폰 신호 모으기를 가짜 adb·가짜 서버로 시험
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/wear-phone-test.ps1
+      - name: 서명 열쇠를 만들어 (한 번 쓰고 버리는 시험 열쇠)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/sign-key-test.ps1 -Dir "$env:RUNNER_TEMP\sk"
+      - name: 그 열쇠로 빌드가 늘 같은 서명을 하는지 시험
+        shell: bash
+        run: bash tools/test/sign-key-test.sh "$(cygpath -m "$RUNNER_TEMP")/sk"
   termux-bash:
     runs-on: ubuntu-latest
     steps:

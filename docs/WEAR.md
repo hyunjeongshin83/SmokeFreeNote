@@ -24,7 +24,7 @@
 - 배터리·저장 공간: 감지는 이미 받던 가속도에 계산만 더하고(표본마다 몇 번의 곱셈), 저장은 답 200개(수 KB)뿐입니다. 새로 깨우지 않습니다.
 - 같은지 시험: `labs/wrist-gesture/make-parity.mjs` 가 가짜 손목 가속도 8가지(마시기·먹기·걷기·휴대폰·얼굴 만지기·흡연·끊김)로 웹 감지 결과를 만들고, `GestureParityTest` 가 Gesture.kt 결과와 견줍니다(Actions 의 `:wear:testDebugUnitTest`). 공개 손목 자료(SED)는 저장소에 넣지 않아 이 시험에 없습니다.
 - **한계:** 실제로 술·음료를 마시는 손목 자료로 잰 정확도는 아직 없습니다. 공개 자료(SED)는 흡연 자료라 마시기에는 맞지 않습니다. 대표님이 `wear test` 로 컵 동작을 해 보는 것이 첫 실제 시험입니다.
-- 휴대폰과 시계 앱은 applicationId(`kr.medit.smokefreenote`)와 서명 키가 같아야 메시지가 오갑니다. Actions 가 같은 고정 키로 둘 다 서명합니다.
+- 휴대폰과 시계 앱은 applicationId(`kr.medit.smokefreenote`)와 서명 키가 같아야 메시지가 오갑니다. 한 빌드에서 나온 둘은 서명이 같습니다. 빌드가 달라도 같으려면 서명 열쇠를 등록해야 합니다([SIGN-KEY.md](SIGN-KEY.md)).
 
 ## 설치 (시험용 · 스토어 아님)
 
