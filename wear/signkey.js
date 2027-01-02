@@ -11,7 +11,8 @@ const hex = (s) => Uint8Array.from(s.match(/../g), (h) => parseInt(h, 16));
 const txt = (s) => new TextEncoder().encode(s);
 const b64 = (u) => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
 const pem = (k, u) => `-----BEGIN ${k}-----\n${b64(u).replace(/.{1,64}/g, '$&\n')}-----END ${k}-----\n`;
-const when = (d) => der(0x18, txt(d.toISOString().replace(/[-:T]/g, '').slice(0, 14) + 'Z'));
+// RFC 5280 4.1.2.5: 2049년까지는 UTCTime(두 자리 해), 2050년부터 GeneralizedTime
+const when = (d) => { const s = d.toISOString().replace(/[-:T]/g, '').slice(0, 14) + 'Z'; return d.getUTCFullYear() < 2050 ? der(0x17, txt(s.slice(2))) : der(0x18, txt(s)); };
 
 /** 비밀값 칸에 넣을 글자: base64(개인 키 PEM + 인증서 PEM) */
 export async function newKeyText() {

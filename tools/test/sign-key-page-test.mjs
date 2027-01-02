@@ -8,6 +8,7 @@ for (const n of ['a', 'b']) {
   const t = await newKeyText(); writeFileSync(`${d}/${n}.txt`, t);
   const p = Buffer.from(t, 'base64').toString(), c = new X509Certificate(p.slice(p.indexOf('-----BEGIN CERT')));
   assert.ok(c.verify(c.publicKey), '스스로 서명한 인증서'); assert.ok(c.checkPrivateKey(createPrivateKey(p)), '열쇠와 인증서가 한 짝');
+  assert.match(c.raw.toString('latin1'), /\x17\x0d\d{12}Z\x18\x0f\d{14}Z/, '2050년 앞은 UTCTime, 뒤는 GeneralizedTime (RFC 5280)');
   assert.ok(new Date(c.validTo) - Date.now() > 29 * 365 * 864e5, '30년'); assert.ok(t.length < 48 * 1024, 'GitHub 비밀값 크기');
 }
 assert.equal(registered('# 설명\n'), ''); assert.equal(registered('# 설명\nAB:CD\n'), 'AB:CD');
